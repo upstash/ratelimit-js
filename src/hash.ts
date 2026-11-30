@@ -1,7 +1,7 @@
 import { KEY_LOCKING_SHEBANG, type ScriptInfo } from "./lua-scripts/hash";
-import type { RegionContext } from "./types";
+import type { Redis, RegionContext } from "./types";
 
-const upstashClients = new WeakMap<object, boolean>();
+const upstashClients = new WeakMap<Redis, boolean>();
 
 /** REST hosts of Upstash Redis, including Vercel KV databases (served by Upstash). */
 const UPSTASH_HOST_SUFFIXES = [".upstash.io", ".kv.vercel-storage.com"];
@@ -15,14 +15,14 @@ const UPSTASH_HOST_SUFFIXES = [".upstash.io", ".kv.vercel-storage.com"];
  * A client without a readable URL counts as not Upstash: the scripts then run
  * everywhere, just without key locking.
  */
-export const isUpstashRedis = (redis: object): boolean => {
+export const isUpstashRedis = (redis: Redis): boolean => {
   const known = upstashClients.get(redis);
   if (known !== undefined) return known;
 
   let upstash = false;
   try {
     // `client` is protected in @upstash/redis, so it isn't in the public types
-    const baseUrl = (redis as { client?: { baseUrl?: unknown } }).client?.baseUrl;
+    const baseUrl = (redis as unknown as { client?: { baseUrl?: unknown } }).client?.baseUrl;
     if (typeof baseUrl === "string") {
       const { hostname } = new URL(baseUrl);
       upstash = UPSTASH_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix));

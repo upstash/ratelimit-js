@@ -1,5 +1,6 @@
 import { Redis } from "@upstash/redis";
 import { describe, expect, test } from "bun:test";
+import { DEFAULT_PREFIX } from "./constants";
 import { isUpstashRedis, safeEval } from "./hash";
 import { KEY_LOCKING_SHEBANG, RESET_SCRIPT, SCRIPTS } from "./lua-scripts/hash";
 
@@ -20,8 +21,8 @@ describe("isUpstashRedis", () => {
   });
 
   test("is false for a client without a readable URL", () => {
-    expect(isUpstashRedis({})).toBe(false);
-    expect(isUpstashRedis({ client: { baseUrl: "not a url" } })).toBe(false);
+    expect(isUpstashRedis({} as unknown as Redis)).toBe(false);
+    expect(isUpstashRedis({ client: { baseUrl: "not a url" } } as unknown as Redis)).toBe(false);
   });
 });
 
@@ -46,7 +47,7 @@ describe("safeEval", () => {
 
   test("Upstash: EVALSHA, then EVAL with the key locking shebang", async () => {
     const calls: Call[] = [];
-    await safeEval({ redis: mockRedis("https://good-cat-12345.upstash.io", calls) }, info, [], []);
+    await safeEval({ redis: mockRedis("https://good-cat-12345.upstash.io", calls), prefix: DEFAULT_PREFIX }, info, [], []);
     expect(calls).toEqual([
       { command: "evalsha", arg: info.hash },
       { command: "eval", arg: `${KEY_LOCKING_SHEBANG}${info.script}` },
@@ -55,13 +56,13 @@ describe("safeEval", () => {
 
   test("Upstash: the reset script is sent without the shebang", async () => {
     const calls: Call[] = [];
-    await safeEval({ redis: mockRedis("https://good-cat-12345.upstash.io", calls) }, RESET_SCRIPT, [], []);
+    await safeEval({ redis: mockRedis("https://good-cat-12345.upstash.io", calls), prefix: DEFAULT_PREFIX }, RESET_SCRIPT, [], []);
     expect(calls[1]).toEqual({ command: "eval", arg: RESET_SCRIPT.script });
   });
 
   test("other Redis: one EVAL without the shebang", async () => {
     const calls: Call[] = [];
-    await safeEval({ redis: mockRedis("http://localhost:8079", calls) }, info, [], []);
+    await safeEval({ redis: mockRedis("http://localhost:8079", calls), prefix: DEFAULT_PREFIX }, info, [], []);
     expect(calls).toEqual([{ command: "eval", arg: info.script }]);
     expect(info.script).not.toContain("#!");
   });
