@@ -19,6 +19,8 @@ describe("single-region key locking", () => {
             prefix: "key-locking-test",
             dynamicLimits,
             redis: {
+              // key locking only applies on Upstash Redis
+              client: { baseUrl: "https://key-locking-test.upstash.io" },
               evalsha: async (_hash: string, keys: string[]) => {
                 calls.push(keys);
                 return name === "tokenBucket" ? [9, Date.now(), 10] : [9, 10];
