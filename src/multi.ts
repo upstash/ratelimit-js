@@ -8,6 +8,7 @@ import { RESET_SCRIPT, SCRIPTS } from "./lua-scripts/hash";
 
 import { Ratelimit } from "./ratelimit";
 import { addTelemetry } from "./telemetry";
+import { isIoredisAdapter } from "./ioredis-adapter";
 import type { Algorithm, MultiRegionContext } from "./types";
 
 import type { Redis } from "./types";
@@ -150,6 +151,10 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
           : undefined,
       },
     });
+
+    if (config.redis.some(isIoredisAdapter)) {
+      throw new Error("The ioredis adapter does not support multi-region rate limiting.");
+    }
 
     for (const redis of config.redis) {
       addTelemetry(redis, config.enableTelemetry);

@@ -1,5 +1,11 @@
 import type { EphemeralCache } from "./types";
 
+const cacheIdentities = new WeakMap<EphemeralCache, object>();
+
+/** Returns the identity shared by wrappers around the same externally supplied Map. */
+export const getCacheIdentity = (cache: EphemeralCache): object =>
+  cacheIdentities.get(cache) ?? cache;
+
 export class Cache implements EphemeralCache {
   /**
    * Stores identifier -> reset (in milliseconds)
@@ -8,6 +14,7 @@ export class Cache implements EphemeralCache {
 
   constructor(cache: Map<string, number>) {
     this.cache = cache;
+    cacheIdentities.set(this, cache);
   }
 
   public isBlocked(identifier: string): { blocked: boolean; reset: number } {

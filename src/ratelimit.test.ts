@@ -147,12 +147,10 @@ function newRegion(
 
 describe("timeout", () => {
   test("pass after timeout", async () => {
+    const slowEval = () => new Promise((resolve) => setTimeout(() => resolve([1, 1]), 2000));
     const r = new RegionRatelimit({
       prefix: crypto.randomUUID(),
-      redis: {
-        ...Redis.fromEnv(),
-        evalsha: () => new Promise((r) => setTimeout(r, 2000)),
-      },
+      redis: { eval: slowEval, evalsha: slowEval } as never,
       limiter: RegionRatelimit.fixedWindow(1, "1 s"),
       timeout: 1000,
     });
@@ -167,8 +165,6 @@ describe("timeout", () => {
     expect(duration).toBeGreaterThanOrEqual(900);
     expect(duration).toBeLessThanOrEqual(1100);
 
-    // stop the test from leaking
-    await new Promise((r) => setTimeout(r, 5000));
   }, 10_000);
 });
 

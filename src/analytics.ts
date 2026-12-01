@@ -22,6 +22,17 @@ export type Event = Geo & {
   success: EventSuccess;
 };
 
+const ANALYTICS_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const ANALYTICS_WINDOW_MS = 60 * 60 * 1000;
+const INGEST_WITH_RETENTION_SCRIPT = `
+local key = KEYS[1]
+local event = ARGV[1]
+local expiresAt = tonumber(ARGV[2])
+redis.call("ZINCRBY", key, 1, event)
+redis.call("PEXPIREAT", key, expiresAt)
+return 1
+`;
+
 export type AnalyticsConfig = {
   redis: Redis;
   prefix?: string;
@@ -35,14 +46,16 @@ export type AnalyticsConfig = {
 export class Analytics {
   private readonly analytics: CoreAnalytics;
   private readonly table = "events";
+  private readonly redis: Redis;
+  private readonly prefix: string;
 
   constructor(config: AnalyticsConfig) {
+    this.redis = config.redis;
+    this.prefix = config.prefix ?? "@upstash/ratelimit";
     this.analytics = new CoreAnalytics({
-      // @ts-expect-error we need to fix the types in core-analytics, it should only require the methods it needs, not the whole sdk
       redis: config.redis,
-      window: "1h",
-      prefix: config.prefix ?? "@upstash/ratelimit",
-      retention: "90d",
+      window: ANALYTICS_WINDOW_MS,
+      prefix: this.prefix,
     });
   }
 
@@ -65,7 +78,11 @@ export class Analytics {
   }
 
   public async record(event: Event): Promise<void> {
-    await this.analytics.ingest(this.table, event);
+    const bucket = this.analytics.getBucket(event.time);
+    const key = [this.prefix, this.table, bucket].join(":");
+    const member = JSON.stringify({ ...event, time: undefined });
+    const expiresAt = bucket + ANALYTICS_WINDOW_MS + ANALYTICS_RETENTION_MS;
+    await this.redis.eval(INGEST_WITH_RETENTION_SCRIPT, [key], [member, expiresAt]);
   }
 
   public async series<TFilter extends keyof Omit<Event, "time">>(

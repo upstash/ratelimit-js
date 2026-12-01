@@ -43,6 +43,8 @@ Analytics collect counts of success/blocked requests.
 - Disabled by default; enable via `analytics: true`
 - Data is viewable in the Upstash Rate Limit Dashboard
 - In edge runtimes, ensure analytics requests complete using `pending` from `limit()`
+- Analytics events use hourly sorted-set buckets that expire 90 days after the end of their hour. This retention applies to analytics events, not to rate-limit counters, which use algorithm-specific expiration behavior.
+- If you have older analytics keys created before retention was enabled, inspect their TTLs and key prefix before cleanup. Do not delete sorted sets by key type alone because active limiter state may be stored separately in Redis.
 
 Example:
 ```ts
@@ -64,6 +66,12 @@ const ratelimit = {
 await ratelimit.free.limit(ip);
 await ratelimit.paid.limit(userId);
 ```
+
+Each limiter call consumes its own quota. Calling two limiters with `Promise.all()` does not provide an atomic combined decision: one call can consume quota even when the other rejects. Separate prefixes keep the counters independent. For strict enforcement of multiple windows, the checks and counter updates must happen together in one Redis-side atomic operation. The SDK does not expose that combined operation.
+
+## ioredis compatibility
+
+The SDK expects the `@upstash/redis` command shape. The exported `adaptIoredis` helper translates script calls for single-region limit checks. It throws if analytics, dynamic limits, deny-list protection, or multi-region is enabled.
 
 ## Custom Rates
 

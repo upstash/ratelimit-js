@@ -80,6 +80,35 @@ See [the documentation](https://upstash.com/docs/redis/sdks/ratelimit-ts/overvie
 
 The npm package includes TypeScript source in `node_modules/@upstash/ratelimit/src/` and documentation in `node_modules/@upstash/ratelimit/docs/`. Start with `src/index.ts` to explore the source.
 
+## Analytics retention
+
+Analytics events are stored in hourly sorted sets and expire 90 days after the end of their hour bucket. Existing older analytics keys without a TTL are not migrated automatically. A write to a bucket applies its expiry. Rate limit counters are separate keys with algorithm-specific expiration behavior.
+
+## Combining rate limits
+
+Two independent limiters can provide best-effort checks, but they do not make an atomic combined decision. `Promise.all()` can consume quota in one limiter even if the other limiter is still waiting, reaches its timeout, or rejects. `blockUntilReady()` polls a limiter independently and can wait until its window resets before it gets a successful response. Separate prefixes keep each limiter's counters independent.
+
+If a request must pass both limits as one decision, both checks and both counter updates must run in one atomic Redis operation. The SDK does not currently provide a combined multi-window limiter.
+
+## ioredis
+
+The SDK follows the `@upstash/redis` script call shape. ioredis expects a key count followed by keys and arguments. Use the exported `adaptIoredis` helper to translate both calls before passing the client to the SDK. The helper supports single-region limit checks only. It throws if analytics, dynamic limits, deny-list protection, or multi-region is enabled. Telemetry safely skips clients that do not expose the Upstash telemetry method.
+
+```ts
+import IORedis from "ioredis";
+import {adaptIoredis, Ratelimit} from "@upstash/ratelimit";
+
+const ioredis = new IORedis(process.env.REDIS_URL!);
+
+const ratelimit = new Ratelimit({
+  redis: adaptIoredis(ioredis),
+  limiter: Ratelimit.fixedWindow(10, "60 s"),
+  enableTelemetry: false,
+});
+```
+
+The adapter maps a missing Lua argument (`null`) to an empty string, which ioredis can encode as an argument. The SDK uses native `EVAL` when talking to non-Upstash Redis servers.
+
 ## Telemetry
 
 The SDK reports its name and version to Upstash as a header on the requests made
