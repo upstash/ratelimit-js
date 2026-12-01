@@ -72,6 +72,8 @@ return "Here you go!";
 
 For more information on getting started, you can refer to [our documentation](https://upstash.com/docs/oss/sdks/ts/ratelimit/gettingstarted).
 
+See [the combined fixed-window example](./examples/README.md) for atomic global and scoped limits.
+
 [Here's a complete nextjs example](https://github.com/upstash/ratelimit/tree/main/examples/nextjs)
 
 ## Documentation
