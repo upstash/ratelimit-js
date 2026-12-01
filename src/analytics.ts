@@ -2,6 +2,14 @@ import type { Aggregate } from "@upstash/core-analytics";
 import { Analytics as CoreAnalytics } from "@upstash/core-analytics";
 import type { Redis } from "./types";
 
+const recordEventScript = `
+local score = redis.call("ZINCRBY", KEYS[1], 1, ARGV[1])
+if redis.call("PTTL", KEYS[1]) == -1 then
+  redis.call("PEXPIREAT", KEYS[1], ARGV[2])
+end
+return score
+`;
+
 export type Geo = {
   country?: string;
   city?: string;
@@ -35,13 +43,19 @@ export type AnalyticsConfig = {
 export class Analytics {
   private readonly analytics: CoreAnalytics;
   private readonly table = "events";
+  private readonly redis: Redis;
+  private readonly prefix: string;
+  private readonly bucketDuration = 60 * 60 * 1000;
+  private readonly retentionDuration = 90 * 24 * 60 * 60 * 1000;
 
   constructor(config: AnalyticsConfig) {
+    this.redis = config.redis;
+    this.prefix = config.prefix ?? "@upstash/ratelimit";
     this.analytics = new CoreAnalytics({
-      // @ts-expect-error we need to fix the types in core-analytics, it should only require the methods it needs, not the whole sdk
+      // @ts-expect-error core-analytics requires the complete Redis SDK type
       redis: config.redis,
       window: "1h",
-      prefix: config.prefix ?? "@upstash/ratelimit",
+      prefix: this.prefix,
       retention: "90d",
     });
   }
@@ -65,7 +79,18 @@ export class Analytics {
   }
 
   public async record(event: Event): Promise<void> {
-    await this.analytics.ingest(this.table, event);
+    const bucketStart = this.analytics.getBucket(event.time);
+    const expiresAt = bucketStart + this.bucketDuration + this.retentionDuration;
+    if (!Number.isSafeInteger(event.time) || !Number.isSafeInteger(expiresAt)) {
+      throw new RangeError("Analytics event time must be a safe integer timestamp in milliseconds");
+    }
+    if (expiresAt <= Date.now()) {
+      return;
+    }
+
+    const key = [this.prefix, this.table, bucketStart].join(":");
+    const member = JSON.stringify({ ...event, time: undefined });
+    await this.redis.eval(recordEventScript, [key], [member, expiresAt]);
   }
 
   public async series<TFilter extends keyof Omit<Event, "time">>(
