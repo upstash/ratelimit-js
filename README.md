@@ -72,6 +72,8 @@ return "Here you go!";
 
 For more information on getting started, you can refer to [our documentation](https://upstash.com/docs/oss/sdks/ts/ratelimit/gettingstarted).
 
+For serverful Node deployments, see the [standalone ioredis adapter example](./examples/README.md).
+
 [Here's a complete nextjs example](https://github.com/upstash/ratelimit/tree/main/examples/nextjs)
 
 ## Documentation
