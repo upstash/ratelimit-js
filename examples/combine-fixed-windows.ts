@@ -94,7 +94,7 @@ export async function combinedFixedWindowLimit(
   for (let staleRetries = 0; staleRetries < 3; staleRetries += 1) {
     const keys = rules.map((rule) => {
       const bucket = Math.floor(effectiveNow / rule.windowMs);
-      return `${keyPrefix}:${encodeURIComponent(rule.name)}:${encodeURIComponent(rule.identifier)}:${bucket}`;
+      return `${keyPrefix}:${encodeURIComponent(rule.name)}:${encodeURIComponent(rule.identifier)}:${rule.windowMs}:${bucket}`;
     });
     if (new Set(keys).size !== keys.length) {
       throw new Error("Each fixed-window rule must resolve to a unique Redis key");
