@@ -191,6 +191,9 @@ export const tokenBucketRemainingTokensScript = `
   local key         = KEYS[1]
   local dynamicLimitKey = KEYS[2]       -- optional: key for dynamic limit in redis
   local maxTokens   = tonumber(ARGV[1]) -- default maximum number of tokens
+  local interval    = tonumber(ARGV[2]) -- size of the window in milliseconds
+  local refillRate  = tonumber(ARGV[3]) -- how many tokens are refilled after each interval
+  local now         = tonumber(ARGV[4]) -- current timestamp in milliseconds
 
   -- Check for dynamic limit
   local effectiveLimit = maxTokens
@@ -200,14 +203,24 @@ export const tokenBucketRemainingTokensScript = `
       effectiveLimit = tonumber(dynamicLimit)
     end
   end
-        
+
   local bucket = redis.call("HMGET", key, "refilledAt", "tokens")
 
   if bucket[1] == false then
     return {effectiveLimit, ${tokenBucketIdentifierNotFound}, effectiveLimit}
   end
-        
-  return {tonumber(bucket[2]), tonumber(bucket[1]), effectiveLimit}
+
+  local refilledAt = tonumber(bucket[1])
+  local tokens = tonumber(bucket[2])
+
+  if now >= refilledAt + interval then
+    local numRefills = math.floor((now - refilledAt) / interval)
+    tokens = math.min(effectiveLimit, tokens + numRefills * refillRate)
+
+    refilledAt = refilledAt + numRefills * interval
+  end
+
+  return {tokens, refilledAt, effectiveLimit}
 `;
 
 export const cachedFixedWindowLimitScript = `
