@@ -91,13 +91,13 @@ The npm package includes TypeScript source in `node_modules/@upstash/ratelimit/s
 
 ## Agent Skills
 
-The [`upstash-ratelimit-js`](https://skills.sh/upstash/skills/upstash-ratelimit-js) skill teaches coding agents how to use this SDK. Install it with:
+The [Upstash skills](https://skills.sh/upstash/skills) teach coding agents how to use this SDK and other Upstash products. Install them with:
 
 ```bash
-npx skills add upstash/skills --skill upstash-ratelimit-js
+npx skills add upstash/skills
 ```
 
-Leave out `--skill` to choose from all Upstash skills. See the [docs](https://upstash.com/docs/agent-resources/skills) for other ways to install them.
+See the [docs](https://upstash.com/docs/agent-resources/skills) for other ways to install them.
 
 ## Telemetry
 
