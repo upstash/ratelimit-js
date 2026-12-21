@@ -37,9 +37,16 @@ import { Ratelimit } from "https://cdn.skypack.dev/@upstash/ratelimit@latest";
 
 ### Create database
 
-> **Using an AI agent?** Give it this prompt: "Read https://upstash.com/get-started.md and set up Upstash, then create a Redis database and add its credentials to my .env". This connects the [Upstash MCP server](https://upstash.com/docs/agent-resources/mcp) and installs the Upstash skills. To do it by hand, follow the steps below.
+If you are using an AI agent, give it this prompt:
 
-Create a Redis database in the [Upstash Console](https://console.upstash.com/redis). See [Create an Upstash Redis Database](https://upstash.com/docs/redis/overall/getstarted#1-create-an-upstash-redis-database) in the docs for the steps.
+```
+Read https://upstash.com/get-started.md and set up Upstash,
+then create a Redis database and add its credentials to my .env
+```
+
+This connects the [Upstash MCP server](https://upstash.com/docs/agent-resources/mcp) and installs the Upstash skills.
+
+To do it by hand instead, create a Redis database in the [Upstash Console](https://console.upstash.com/redis). See [Create an Upstash Redis Database](https://upstash.com/docs/redis/overall/getstarted#1-create-an-upstash-redis-database) in the docs for the steps.
 
 ### Basic Usage
 
