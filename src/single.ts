@@ -605,7 +605,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           return {
             success,
             limit: tokens,
-            remaining: tokens - cachedTokensAfterUpdate,
+            remaining: Math.max(0, tokens - cachedTokensAfterUpdate),
             reset: reset,
             pending,
           };
@@ -623,7 +623,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
         return {
           success: remaining >= 0,
           limit: tokens,
-          remaining,
+          remaining: Math.max(0, remaining),
           reset: reset,
           pending: Promise.resolve(),
         };
