@@ -324,7 +324,7 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
         return {
           success,
           limit: tokens,
-          remaining,
+          remaining: Math.max(0, remaining),
           reset,
           pending: sync(),
         };

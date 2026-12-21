@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import crypto from "node:crypto";
+import { MultiRegionRatelimit } from "./multi";
 import { RegionRatelimit } from "./single";
 
 describe("cachedFixedWindow boundary", () => {
@@ -27,8 +28,44 @@ describe("cachedFixedWindow boundary", () => {
     expect(second.success).toBe(true);
     expect(second.remaining).toBe(0);
 
-    // Cache hit past the limit: rejected.
+    // Cache hit past the limit: rejected and remaining is clamped to 0.
     const third = await r.limit("id");
     expect(third.success).toBe(false);
+    expect(third.remaining).toBe(0);
+  });
+
+  test("cache miss past the limit clamps remaining to 0", async () => {
+    const evalsha = async () => 12;
+    const r = new RegionRatelimit({
+      prefix: crypto.randomUUID(),
+      redis: { evalsha, eval: evalsha } as never,
+      limiter: RegionRatelimit.cachedFixedWindow(10, "10 s"),
+    });
+
+    const result = await r.limit("id", { rate: 3 });
+    expect(result.success).toBe(false);
+    expect(result.remaining).toBe(0);
+  });
+});
+
+describe("MultiRegionRatelimit.fixedWindow remaining", () => {
+  test("clamps remaining to 0 when usage exceeds the limit", async () => {
+    const redis = {
+      eval: async () => ["req-1", "10", "req-2", "2"],
+      evalsha: async () => ["req-1", "10", "req-2", "2"],
+      hset: async () => 1,
+    };
+    const r = new MultiRegionRatelimit({
+      prefix: crypto.randomUUID(),
+      redis: [redis as never],
+      limiter: MultiRegionRatelimit.fixedWindow(10, "10 s"),
+      ephemeralCache: false,
+      enableTelemetry: false,
+    });
+
+    const result = await r.limit("id", { rate: 2 });
+    await result.pending;
+    expect(result.success).toBe(false);
+    expect(result.remaining).toBe(0);
   });
 });
