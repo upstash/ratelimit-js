@@ -1,16 +1,20 @@
 name: Release
 
 on:
-  workflow_call:
-    inputs:
-      prerelease:
-        description: "Whether this is a prerelease"
-        type: boolean
-        required: true
+  release:
+    types:
+      - published
+
+permissions:
+  contents: read
 
 jobs:
   release:
     name: Release
+    if: github.repository == 'upstash/ratelimit-js'
+    permissions:
+      id-token: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repo
@@ -43,9 +47,9 @@ jobs:
         run: bun run build
 
       - name: Publish prerelease
-        if: inputs.prerelease
+        if: github.event.release.prerelease
         run: npm publish --access public --tag=canary --provenance --no-git-checks
 
       - name: Publish stable release
-        if: ${{ !inputs.prerelease }}
+        if: ${{ !github.event.release.prerelease }}
         run: npm publish --access public --provenance --no-git-checks

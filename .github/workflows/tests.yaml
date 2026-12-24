@@ -1,6 +1,11 @@
 name: Tests
 on:
-  workflow_call:
+  pull_request:
+  schedule:
+    - cron: "0 0 * * *" # daily
+
+permissions:
+  contents: read
 
 env:
   UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
@@ -17,6 +22,8 @@ env:
 
 jobs:
   test:
+    # Fork PRs have no secrets and cannot publish the ci version.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     name: Tests
     # The suite shares one Redis database across runs and some tests flushdb();
@@ -40,6 +47,7 @@ jobs:
         run: bun run test
 
   cloudflare-workers-local:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Setup repo
@@ -126,6 +134,7 @@ jobs:
           DEPLOYMENT_URL: https://upstash-ratelimit.upsdev.workers.dev
 
   nextjs-local:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Setup repo
@@ -219,6 +228,10 @@ jobs:
         working-directory: examples/nextjs
 
   release:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      id-token: write
+      contents: read
     name: Release Canary
     concurrency: release
     needs:
