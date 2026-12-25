@@ -1,13 +1,14 @@
 import { Redis } from "@upstash/redis";
 import { describe, expect, test } from "bun:test";
-import { RESET_SCRIPT, SCRIPTS } from "./hash";
+import { KEY_LOCKING_SHEBANG, RESET_SCRIPT, SCRIPTS, type ScriptInfo } from "./hash";
 
 describe("should use correct hash for lua scripts", () => {
   const redis = Redis.fromEnv();
 
-  const validateHash = async (script: string, expectedHash: string) => {
-    const hash = await redis.scriptLoad(script)
-    expect(hash).toBe(expectedHash)
+  // the hash is of the script as sent to Upstash Redis
+  const validateHash = async ({ script, hash, keyLocking }: ScriptInfo) => {
+    const sent = keyLocking ? `${KEY_LOCKING_SHEBANG}${script}` : script
+    expect(await redis.scriptLoad(sent)).toBe(hash)
   }
 
   const algorithms = [
@@ -20,13 +21,13 @@ describe("should use correct hash for lua scripts", () => {
       // for each method (limit & getRemaining)
       for (const [method, scriptInfo] of Object.entries(scripts)) {
         test(method, async () => {
-          await validateHash(scriptInfo.script, scriptInfo.hash)
+          await validateHash(scriptInfo)
         })
       }
     })
   }
 
   test("reset script", async () => {
-    await validateHash(RESET_SCRIPT.script, RESET_SCRIPT.hash)
+    await validateHash(RESET_SCRIPT)
   })
 })
