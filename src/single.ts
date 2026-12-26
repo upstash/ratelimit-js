@@ -14,6 +14,21 @@ import type { Redis as RedisCore } from "./types";
 // Fix for https://github.com/upstash/ratelimit-js/issues/125
 type Redis = Pick<RedisCore, "evalsha" | "get" | "set">
 
+function parseSlidingWindowResponse(response: unknown): [number, number] {
+  if (
+    !Array.isArray(response) ||
+    response.length !== 2 ||
+    typeof response[0] !== "number" ||
+    !Number.isFinite(response[0]) ||
+    typeof response[1] !== "number" ||
+    !Number.isFinite(response[1])
+  ) {
+    throw new Error("Invalid sliding window response from Redis");
+  }
+
+  return [response[0], response[1]];
+}
+
 export type RegionRatelimitConfig = {
   /**
    * Instance of `@upstash/redis`
@@ -338,12 +353,14 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           ? [`${ctx.prefix}${DYNAMIC_LIMIT_KEY_SUFFIX}`]
           : [];
 
-        const [remainingTokens, effectiveLimit] = await safeEval(
-          ctx,
-          SCRIPTS.singleRegion.slidingWindow.limit,
-          [currentKey, previousKey, ...dynamicLimitKeys],
-          [tokens, now, windowSize, incrementBy],
-        ) as [number, number];
+        const [remainingTokens, effectiveLimit] = parseSlidingWindowResponse(
+          await safeEval(
+            ctx,
+            SCRIPTS.singleRegion.slidingWindow.limit,
+            [currentKey, previousKey, ...dynamicLimitKeys],
+            [tokens, now, windowSize, incrementBy],
+          ),
+        );
 
         const success = remainingTokens >= 0;
         const reset = (currentWindow + 1) * windowSize;
