@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: light-dark(#171717, #f5f5f5);
+  background: light-dark(#fafafa, #0a0a0a);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+button {
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 500;
+  color: #0a0a0a;
+  background: #00c98d;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid light-dark(#e5e5e5, #262626);
+  border-radius: 6px;
+  background: light-dark(#fff, #171717);
+}
+
+dl div {
+  padding: 1rem;
+}
+
+dt {
+  font-size: 0.875rem;
+}
+
+dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
