@@ -7,7 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "concurrently \"vite\" \"node --watch --env-file-if-exists=.env server/index.ts\"",
+    "dev": "concurrently \"vite\" \"node --watch --env-file=.env server/index.ts\"",
     "build": "tsc && vite build",
     "start": "node --env-file-if-exists=.env server/index.ts"
   },
