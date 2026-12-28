@@ -3,14 +3,14 @@
 In this example, we define an API using Vercel Edge and utilize
 rate limiting to protect it.
 
-The api is defined in [the route.ts file](https://github.com/upstash/ratelimit/blob/main/examples/vercel-edge/app/api/route.ts) as follows:
+The api is defined in [the route.ts file](https://github.com/upstash/ratelimit-js/blob/main/examples/vercel-edge/app/api/route.ts) as follows:
 
 ```ts
 export const runtime = 'edge';
 
 export const dynamic = 'force-dynamic';
 
-import { waitUntil } from '@vercel/functions';
+import { after } from 'next/server';
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
@@ -32,8 +32,9 @@ export async function GET(request: Request) {
     remaining: remaining
   }
 
-  // pending is a promise for handling the analytics submission
-  waitUntil(pending)
+  // pending is a promise for handling the analytics submission,
+  // after() keeps the function alive until it settles
+  after(() => pending)
     
   if (!success) {
     return new Response(JSON.stringify(response), { status: 429 });
@@ -42,17 +43,21 @@ export async function GET(request: Request) {
 }
 ```
 
+> [!NOTE]
+> Next.js 16 deprecates the [Edge Runtime](https://nextjs.org/docs/messages/edge-runtime-deprecated) and prints a warning during the build. The route works the same on Node.js: remove the `runtime` export.
+
 It runs on Vercel Edge and upon request, it returns the result of the rate limit call. This response is then shown on the home page.
 
-The `redis` parameter denotes the Upstash Redis instance we use. The `limiter` parameter denotes the algorithm used to limit requests. The `prefix` parameter is used when creating a key for entries in the Redis, allowing us to use a single Redis instance for different rate limiters. The `analytics` parameter denotes whether analytics will we sent to the Redis in order to use the Upstash Analytics dashboard.
+The `redis` parameter denotes the Upstash Redis instance we use. The `limiter` parameter denotes the algorithm used to limit requests. The `prefix` parameter is used when creating a key for entries in the Redis, allowing us to use a single Redis instance for different rate limiters. The `analytics` parameter denotes whether analytics will be sent to the Redis in order to use the Upstash Analytics dashboard.
 
-To limit the requests, we call `ratelimit.limit` method with an identifier `"api"`. This identifier could be the ip address or the user id in your use case. See [our documentation](https://upstash.com/docs/oss/sdks/ts/ratelimit/methods#limit) for more information.
+To limit the requests, we call `ratelimit.limit` method with an identifier `"api"`. This identifier could be the ip address or the user id in your use case. See [our documentation](https://upstash.com/docs/redis/sdks/ratelimit-ts/methods#limit) for more information.
 
 # Run Locally
 
 To run the example in your local environment, create a Upstash Redis and set the `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` environment variables. Then run
 
 ```
+npm install
 npm run dev
 ```
 

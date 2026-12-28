@@ -1,7 +1,7 @@
 # Using deny list by enabling protection
 
-To use enable list, simply set the `enableProtection` parameter to true when
-initializing the Upstash Redis client.
+To use the deny list, simply set the `enableProtection` parameter to true when
+initializing the ratelimiter.
 
 ```tsx
 const ratelimit = new Ratelimit({
@@ -13,8 +13,8 @@ const ratelimit = new Ratelimit({
 });
 ```
 
-When this parameter is enabled, redis client will check the identifier and
-other parameters against a dent list managed through [Ratelimit Dashboard](https://console.upstash.com/ratelimit).
+When this parameter is enabled, the ratelimiter will check the identifier and
+other parameters against a deny list managed through [Ratelimit Dashboard](https://console.upstash.com/ratelimit).
 
 When analytics is set to true, requests blocked with the deny list are
 logged under Denied and shown in the dashboard.
@@ -33,13 +33,18 @@ const { success, limit, remaining, pending, reason } = await ratelimit.limit(
 );
 ```
 
-With this change, we also introduce the reason parameter, which denotes
-whether a request passed with timeout or rejected with caching or deny list.
+The `reason` field tells whether a request passed with a timeout or was rejected
+by the cache or the deny list.
 
 # Running the example locally
 
-To run the example, simply create a Redis instance from Upstash
-console and save the URL and the token to this directory under a
-`.env` file.
+To run the example, create a Redis database in the
+[Upstash Console](https://console.upstash.com/redis) and save its REST URL and token to
+a `.env.local` file in this directory:
 
-Then run `npm run dev`.
+```
+UPSTASH_REDIS_REST_URL="****"
+UPSTASH_REDIS_REST_TOKEN="****"
+```
+
+Then run `npm install` and `npm run dev`.

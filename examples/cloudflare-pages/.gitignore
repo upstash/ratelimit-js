@@ -35,6 +35,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# wrangler files
+# cloudflare and vinext
 .wrangler
 .dev.vars
+.cloudflare
+.vinext
+dist

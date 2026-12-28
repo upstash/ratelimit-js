@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.106.0/http/server.ts";
-import { Ratelimit } from "https://cdn.skypack.dev/@upstash/ratelimit@latest";
-import { Redis } from "https://esm.sh/@upstash/redis";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
 const server = serve({ port: 8000 });
 
@@ -31,6 +31,6 @@ for await (const req of server) {
   }
 
   // Perform your expensive calculation here
-  const body = `Here you go! (Remaining" ${remaining})`;
+  const body = `Here you go! (Remaining: ${remaining})`;
   req.respond({ body });
 }

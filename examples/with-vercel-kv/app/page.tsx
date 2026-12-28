@@ -1,8 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
-import { Inter } from "next/font/google";
 import { headers } from "next/headers";
-import Image from "next/image";
 import Link from "next/link";
 
 const ratelimit = new Ratelimit({
@@ -11,7 +9,7 @@ const ratelimit = new Ratelimit({
 });
 
 export default async function Home() {
-  const ip = headers().get("x-forwarded-for");
+  const ip = (await headers()).get("x-forwarded-for");
   const { success, limit, reset, remaining } = await ratelimit.limit(
     ip ?? "anonymous011"
   );
@@ -19,7 +17,7 @@ export default async function Home() {
   return (
     <main className="flex flex-col items-center justify-between min-h-screen p-24">
       <div className="z-10 items-center justify-between w-full max-w-5xl font-mono text-sm lg:flex">
-        <p className="fixed top-0 left-0 flex justify-center w-full pt-8 pb-6 border-b border-gray-300 bg-gradient-to-b from-zinc-200 backdrop-blur-2xl dark:border-neutral-800 dark:bg-zinc-800/30 dark:from-inherit lg:static lg:w-auto lg:rounded-xl lg:border lg:bg-gray-200 lg:p-4 lg:dark:bg-zinc-800/30">
+        <p className="fixed top-0 left-0 flex justify-center w-full pt-8 pb-6 border-b border-gray-300 bg-linear-to-b from-zinc-200 backdrop-blur-2xl dark:border-neutral-800 dark:bg-zinc-800/30 dark:from-inherit lg:static lg:w-auto lg:rounded-xl lg:border lg:bg-gray-200 lg:p-4 lg:dark:bg-zinc-800/30">
           Check out the source at&nbsp;
           <Link
             href="https://github.com/upstash/ratelimit-js/tree/main/examples/with-vercel-kv"
@@ -55,7 +53,7 @@ export default async function Home() {
           </p>
         </div>
 
-        <div className="px-5 py-4 transition-colors border border-transparent rounded-lg group hover:border-gray-300 hover:bg-gray-100 hover:dark:border-neutral-700 hover:dark:bg-neutral-800 hover:dark:bg-opacity-30">
+        <div className="px-5 py-4 transition-colors border border-transparent rounded-lg group hover:border-gray-300 hover:bg-gray-100 hover:dark:border-neutral-700 hover:dark:bg-neutral-800/30">
           <h2 className={"mb-3 text-2xl font-semibold"}>Limit </h2>
           <p className={"m-0 max-w-[30ch] text-sm"}>{limit}</p>
         </div>

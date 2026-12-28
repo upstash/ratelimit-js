@@ -4,7 +4,7 @@
 For testing the app locally, start by creating an Upstash Redis. Next, create the `.dev.vars` file under `cloudflare-workers` directory and set the `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` environment variables:
 
 ```
-// .dev.vars
+# .dev.vars
 UPSTASH_REDIS_REST_URL="****"
 UPSTASH_REDIS_REST_TOKEN="****"
 ```
@@ -12,6 +12,7 @@ UPSTASH_REDIS_REST_TOKEN="****"
 Then, simply run:
 
 ```
+npm install
 npx wrangler dev
 ```
 

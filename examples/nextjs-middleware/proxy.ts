@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { ipAddress } from "@vercel/functions";
 import { type NextFetchEvent, type NextRequest, NextResponse } from "next/server";
 
 const ratelimit = new Ratelimit({
@@ -10,24 +11,24 @@ const ratelimit = new Ratelimit({
   analytics: true,
 });
 
-export default async function middleware(
+export default async function proxy(
   request: NextRequest,
   context: NextFetchEvent,
 ): Promise<Response | undefined> {
-  const ip = request.ip ?? "127.0.0.1";
+  const ip = ipAddress(request) ?? "127.0.0.1";
 
   const { success, pending, limit, remaining } = await ratelimit.limit(ip);
   // we use context.waitUntil since analytics: true.
-  // see https://upstash.com/docs/oss/sdks/ts/ratelimit/gettingstarted#serverless-environments
+  // see https://upstash.com/docs/redis/sdks/ratelimit-ts/gettingstarted#serverless-environments
   context.waitUntil(pending);
 
   const res = success
     ? NextResponse.next()
     : NextResponse.redirect(new URL("/api/blocked", request.url));
 
-    res.headers.set("X-RateLimit-Success", success.toString());
-    res.headers.set("X-RateLimit-Limit", limit.toString());
-    res.headers.set("X-RateLimit-Remaining", remaining.toString());
+  res.headers.set("X-RateLimit-Success", success.toString());
+  res.headers.set("X-RateLimit-Limit", limit.toString());
+  res.headers.set("X-RateLimit-Remaining", remaining.toString());
 
   return res;
 }

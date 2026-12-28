@@ -1,0 +1,9 @@
+{
+  "tasks": {
+    "start": "deno run --allow-net --allow-env main.ts"
+  },
+  "imports": {
+    "@upstash/ratelimit": "npm:@upstash/ratelimit@^2.2.4",
+    "@upstash/redis": "npm:@upstash/redis@^1.41.1"
+  }
+}

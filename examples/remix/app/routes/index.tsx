@@ -1,8 +1,7 @@
-import { json } from "@remix-run/node";
-import type { LoaderArgs } from "@remix-run/node";
-import { useLoaderData } from "@remix-run/react";
+import { data } from "react-router";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import type { Route } from "./+types/index";
 
 const ratelimit = new Ratelimit({
   redis: Redis.fromEnv(),
@@ -10,12 +9,14 @@ const ratelimit = new Ratelimit({
   analytics: true,
 });
 
-export const loader = async (args: LoaderArgs) => {
+export const meta: Route.MetaFunction = () => [{ title: "@upstash/ratelimit in React Router" }];
+
+export const loader = async ({ request }: Route.LoaderArgs) => {
   // getting the ip can be different depending on your hosting provider
-  const ip = args.request.headers.get("X-Forwarded-For") ?? args.request.headers.get("x-real-ip");
+  const ip = request.headers.get("X-Forwarded-For") ?? request.headers.get("x-real-ip");
   const identifier = ip ?? "global";
   const { success, limit, remaining, reset } = await ratelimit.limit(identifier);
-  return json(
+  return data(
     {
       success,
       limit,
@@ -24,6 +25,7 @@ export const loader = async (args: LoaderArgs) => {
       identifier,
     },
     {
+      status: success ? 200 : 429,
       headers: {
         "X-RateLimit-Limit": limit.toString(),
         "X-RateLimit-Remaining": remaining.toString(),
@@ -33,15 +35,16 @@ export const loader = async (args: LoaderArgs) => {
   );
 };
 
-export default function Index() {
-  const ratelimitResponse = useLoaderData<typeof loader>();
+// send the loader's headers with the page as well
+export const headers: Route.HeadersFunction = ({ loaderHeaders }) => loaderHeaders;
 
+export default function Index({ loaderData }: Route.ComponentProps) {
   return (
     <div style={{ fontFamily: "system-ui, sans-serif", lineHeight: "1.4" }}>
-      <h1>Welcome to @upstash/ratelimit in Remix app</h1>
-      <code>
-        <pre>{JSON.stringify(ratelimitResponse, null, 2)}</pre>
-      </code>
+      <h1>Welcome to @upstash/ratelimit in React Router</h1>
+      <pre>
+        <code>{JSON.stringify(loaderData, null, 2)}</code>
+      </pre>
     </div>
   );
 }

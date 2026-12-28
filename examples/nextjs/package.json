@@ -6,27 +6,27 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint ."
   },
   "dependencies": {
-    "@upstash/ratelimit": "^2.0.6",
+    "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "latest",
-    "@vercel/functions": "^1.0.2",
-    "next": "14.2.35",
-    "react": "^18",
-    "react-dom": "^18"
+    "@vercel/functions": "^4.0.8",
+    "next": "16.5.3",
+    "react": "^19",
+    "react-dom": "^19"
   },
   "devDependencies": {
-    "@types/bun": "^1.1.10",
-    "@types/node": "^20",
-    "@types/react": "^19.2.2",
+    "@tailwindcss/postcss": "^4",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26",
+    "@types/react": "^19",
     "@types/react-dom": "^19",
     "bun-types": "latest",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.3",
-    "postcss": "^8",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5"
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "^4",
+    "typescript": "^6"
   },
   "module": "index.ts",
   "type": "module"
