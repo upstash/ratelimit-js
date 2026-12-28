@@ -1,69 +1,78 @@
 "use client";
-import React, { useState } from "react";
+import { useState } from "react";
+
+type Status = { success: boolean; limit: number; remaining: number };
 
 export default function Home() {
-  const [status, setStatus] = useState({
-    success: true,
-    limit: 10,
-    remaining: 10
-  });
+  const [status, setStatus] = useState<Status | null>(null);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
   const [identifier, setIdentifier] = useState("userId");
 
-  const handleClick = async () => {
+  const sendRequest = async () => {
+    setLoading(true);
     try {
-      const response = await fetch(`/api`, {body: JSON.stringify(identifier), method: "POST"});
-      const data = await response.text();
-      setStatus(JSON.parse(data));
+      const response = await fetch(`/api`, { method: "POST", body: JSON.stringify(identifier) });
+      setStatus(await response.json());
+      setMessage("");
     } catch (error) {
       console.error("Error fetching data:", error);
-      setStatus({
-        success: false,
-        limit: -1,
-        remaining: -1
-      });
-      setMessage(`Error fetching data. Make sure that env variables are set as explained in the README file.`,)
+      setStatus(null);
+      setMessage("Error fetching data. Make sure that env variables are set as explained in the README file.");
+    } finally {
+      setLoading(false);
     }
-  };
-  const handleFormSubmit = (identifier: string) => {
-    console.log('Form submitted with identifier:', identifier);
-    // Add your logic to handle the form submission
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen">
-      <div className="absolute top-1/3 text-center">
-        <p className="text-lg">This app is an example of rate limiting an API on Vercel Edge.</p>
-        <p className="text-lg">Click the button below to call the API and get the rate limit status.</p>
-        <p className="text-lg pt-5">{message}</p>
-      </div>
+    <main className="mx-auto flex max-w-[640px] flex-col gap-6 px-4 py-16">
+      <header>
+        <h1 className="text-2xl font-semibold">Rate limiting with a deny list</h1>
+        <p className="mt-2 text-neutral-600 dark:text-neutral-400">
+          The button calls <code>/api</code>, which allows 10 requests per 10 seconds for each identifier. Identifiers on the deny list are always rejected.
+        </p>
+      </header>
 
-      <div className="absolute top-1/2 grid grid-cols-3 gap-8 justify-center transform -translate-y-1/2">
-        {Object.entries(status).map(([key, value]) => (
-          <div key={key} className="text-center">
-            <div className="font-semibold">{key}</div>
-            <div>{JSON.stringify(value)}</div>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          sendRequest();
+        }}
+      >
+        <label className="flex grow flex-col gap-1 text-sm">
+          Identifier
+          <input
+            type="text"
+            required
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-base dark:border-neutral-700 dark:bg-neutral-900"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-md bg-[#00C98D] px-4 py-2 font-medium text-neutral-950 hover:bg-[#00b880] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current disabled:opacity-60"
+        >
+          {loading ? "Sending..." : "Test Rate Limit"}
+        </button>
+      </form>
+
+      <dl className="grid grid-cols-3 divide-x divide-neutral-200 rounded-md border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
+        {Object.entries({
+          Status: status ? (status.success ? "Allowed" : "Rejected") : "-",
+          Limit: status?.limit ?? "-",
+          Remaining: status?.remaining ?? "-",
+        }).map(([key, value]) => (
+          <div key={key} className="p-4">
+            <dt className="text-sm text-neutral-600 dark:text-neutral-400">{key}</dt>
+            <dd className="mt-1 text-lg font-medium">{value}</dd>
           </div>
         ))}
-      </div>
-      <div className="absolute bottom-1/3 flex flex-row gap-10 items-center">
-        <form
-          className="flex flex-row gap-3"
-          onSubmit={() => {handleFormSubmit(identifier)}}
-        >
-          <label>
-            Identifier:
-            <input
-              type="text"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-            />
-          </label>
-        </form>
-        <button onClick={handleClick} className="bg-[#dee2e3] hover:bg-[#9aa6a9] transition border-black text-[#5a6769] font-semibold py-2 px-4 rounded-lg">
-          Test Rate Limit
-        </button>
-      </div>
-    </div>
+      </dl>
+
+      <p role="status">{message}</p>
+    </main>
   );
 }

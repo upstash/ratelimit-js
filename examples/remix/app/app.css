@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  color: light-dark(#171717, #f5f5f5);
+  background: light-dark(#fafafa, #0a0a0a);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 1rem;
+  border: 1px solid light-dark(#e5e5e5, #262626);
+  border-radius: 6px;
+  background: light-dark(#fff, #171717);
+}

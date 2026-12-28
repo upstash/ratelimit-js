@@ -40,11 +40,16 @@ export const headers: Route.HeadersFunction = ({ loaderHeaders }) => loaderHeade
 
 export default function Index({ loaderData }: Route.ComponentProps) {
   return (
-    <div style={{ fontFamily: "system-ui, sans-serif", lineHeight: "1.4" }}>
+    <main>
       <h1>Welcome to @upstash/ratelimit in React Router</h1>
+      <p>
+        {loaderData.success
+          ? "The loader allows 10 visits per minute. Refresh the page to use them up."
+          : "Too many requests. Wait for the next minute and refresh the page."}
+      </p>
       <pre>
         <code>{JSON.stringify(loaderData, null, 2)}</code>
       </pre>
-    </div>
+    </main>
   );
 }
