@@ -2,7 +2,7 @@
 
 This is a [Next.js](https://nextjs.org/) project that shows how to use Upstash Ratelimit in a Next.js app deployed to Cloudflare.
 
-It used to run on Cloudflare Pages with `@cloudflare/next-on-pages`. That adapter is deprecated and does not support current Next.js versions, and Cloudflare now recommends [vinext on Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/) for full-stack Next.js apps, so the example uses that. The app code is a regular `app/` directory.
+It used to run on Cloudflare Pages with `@cloudflare/next-on-pages`. That adapter is deprecated and does not support current Next.js versions, and Cloudflare now recommends [vinext on Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/) for full-stack Next.js apps, so the example uses that. vinext is in beta. The app code is a regular `app/` directory.
 
 The [page.tsx](./app/page.tsx) file has a simple page to test ratelimiting. It calls the endpoint in [route.ts](./app/api/route.ts), where the rate limit is defined:
 
@@ -60,7 +60,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ```bash
 npx cf auth login
-npm run deploy
+npx cf deploy --secrets-file .dev.vars
 ```
 
-Then add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as secrets to the Worker in [the Cloudflare Dashboard](https://dash.cloudflare.com) (**Settings > Variables and Secrets**).
+The first deployment needs `--secrets-file`, because the Worker requires both secrets. It uploads the values in `.dev.vars` as secrets of the Worker. After that, `npm run deploy` is enough.
