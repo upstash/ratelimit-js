@@ -12,9 +12,13 @@ const ratelimit = new Ratelimit({
 export const meta: Route.MetaFunction = () => [{ title: "@upstash/ratelimit in React Router" }];
 
 export const loader = async ({ request }: Route.LoaderArgs) => {
-  // getting the ip can be different depending on your hosting provider
+  // Getting the ip depends on your hosting provider. Vercel overwrites these headers, so clients
+  // can't fake them. On other hosts, use a header that your proxy sets: a client that can send its
+  // own value gets a new limit with every request.
   const ip = request.headers.get("X-Forwarded-For") ?? request.headers.get("x-real-ip");
+  // Requests without an ip, like in local development, share one limit
   const identifier = ip ?? "global";
+  // On serverless hosts, also pass `pending` to waitUntil so that the analytics are sent
   const { success, limit, remaining, reset } = await ratelimit.limit(identifier);
   return data(
     {

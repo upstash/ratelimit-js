@@ -8,6 +8,8 @@ const ratelimit = new Ratelimit({
 });
 
 export default async function Home() {
+  // Vercel overwrites this header, so clients can't fake their ip. On other hosts,
+  // use the header that your proxy sets. Requests without an ip share one limit.
   const ip = (await headers()).get("x-forwarded-for");
   const { success, limit, reset, remaining } = await ratelimit.limit(
     ip ?? "anonymous011"

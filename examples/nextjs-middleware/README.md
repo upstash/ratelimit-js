@@ -22,6 +22,8 @@ export default async function proxy(
   request: NextRequest,
   context: NextFetchEvent,
 ): Promise<Response | undefined> {
+  // ipAddress reads a header that Vercel sets, so clients can't fake it there.
+  // It is missing in local development, where all requests share one limit.
   const ip = ipAddress(request) ?? "127.0.0.1";
 
   const { success, pending, limit, remaining } = await ratelimit.limit(ip);
