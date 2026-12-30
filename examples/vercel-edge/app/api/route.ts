@@ -2,7 +2,7 @@ export const runtime = 'edge';
 
 export const dynamic = 'force-dynamic';
 
-import { waitUntil } from '@vercel/functions';
+import { after } from 'next/server';
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
@@ -24,8 +24,9 @@ export async function GET(request: Request) {
     remaining: remaining
   }
 
-  // pending is a promise for handling the analytics submission
-  waitUntil(pending)
+  // pending is a promise for handling the analytics submission,
+  // after() keeps the function alive until it settles
+  after(() => pending)
     
   if (!success) {
     return new Response(JSON.stringify(response), { status: 429 });

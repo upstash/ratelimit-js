@@ -1,32 +1,31 @@
 {
   "private": true,
-  "sideEffects": false,
+  "type": "module",
   "scripts": {
-    "build": "remix build",
-    "dev": "remix dev",
-    "typecheck": "tsc"
+    "build": "react-router build",
+    "dev": "react-router dev",
+    "start": "node --env-file-if-exists=.env node_modules/@react-router/serve/bin.cjs ./build/server/index.js",
+    "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
-    "@remix-run/node": "^1.16.0",
-    "@remix-run/react": "^1.16.0",
-    "@remix-run/vercel": "^1.16.0",
-    "@upstash/ratelimit": "^0.4.3",
-    "@upstash/redis": "^1.20.6",
-    "@vercel/node": "^2.14.2",
-    "isbot": "^3.6.10",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "@react-router/node": "^8.5.5",
+    "@react-router/serve": "^8.5.5",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
+    "isbot": "^5.2.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5"
   },
   "devDependencies": {
-    "@remix-run/dev": "^1.16.0",
-    "@remix-run/eslint-config": "^1.16.0",
-    "@remix-run/serve": "^1.16.0",
-    "@types/react": "^18.2.6",
-    "@types/react-dom": "^18.2.4",
-    "eslint": "^8.40.0",
-    "typescript": "^5.0.4"
+    "@react-router/dev": "^8.5.5",
+    "@types/node": "^26",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   },
   "engines": {
-    "node": ">=14"
+    "node": ">=22.22.0"
   }
 }

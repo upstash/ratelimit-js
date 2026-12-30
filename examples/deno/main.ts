@@ -1,5 +1,5 @@
-import { Ratelimit } from "https://cdn.skypack.dev/@upstash/ratelimit@latest";
-import { Redis } from "https://esm.sh/@upstash/redis";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
 
 // Create a new ratelimiter, allowing 10 requests per 10 seconds
 const ratelimit = new Ratelimit({
@@ -21,8 +21,8 @@ async function requestHandler(request: Request): Promise<Response> {
   }
 
   // Perform your expensive calculation here
-  const body = `Here you go! (Remaining" ${remaining})`;
+  const body = `Here you go! (Remaining: ${remaining})`;
   return new Response(body, { status: 200 });
 }
 
-Deno.serve(requestHandler, { port: 8000 });
+Deno.serve({ port: 8000 }, requestHandler);
