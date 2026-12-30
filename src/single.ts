@@ -495,6 +495,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
       },
       async getRemaining(ctx: RegionContext, identifier: string) {
         assertKeyIsFree(ctx.prefix, identifier);
+        const now = Date.now();
         // Only declare the dynamic limit key when used; every declared key is locked.
         const dynamicLimitKeys = ctx.dynamicLimits
           ? [`${ctx.prefix}${DYNAMIC_LIMIT_KEY_SUFFIX}`]
@@ -504,16 +505,16 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           ctx,
           SCRIPTS.singleRegion.tokenBucket.getRemaining,
           [identifier, ...dynamicLimitKeys],
-          [maxTokens],
+          [maxTokens, intervalDuration, refillRate, now],
         ) as [number, number, number];
 
-        const freshRefillAt = Date.now() + intervalDuration
-        const identifierRefillsAt = refilledAt + intervalDuration
+        const reset =
+          (refilledAt === tokenBucketIdentifierNotFound ? now : refilledAt) + intervalDuration;
 
         return {
           remaining: Math.max(0, remainingTokens),
-          reset: refilledAt === tokenBucketIdentifierNotFound ? freshRefillAt : identifierRefillsAt,
-          limit: effectiveLimit
+          reset,
+          limit: effectiveLimit,
         };
       },
       async resetTokens(ctx: RegionContext, identifier: string) {

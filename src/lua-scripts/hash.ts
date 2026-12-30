@@ -73,7 +73,7 @@ export const SCRIPTS: {
       },
       getRemaining: {
         script: Single.tokenBucketRemainingTokensScript,
-        hash: "40daf4a441df736f5c99f8b77bbe176c909e5de4",
+        hash: "74a90b868ed7d1dfab368edce2c51b4b0fd2e0d4",
         keyLocking: true,
       },
     },
