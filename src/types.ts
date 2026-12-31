@@ -9,6 +9,8 @@ export type EphemeralCache = {
   blockUntil: (identifier: string, reset: number) => void;
 
   set: (key: string, value: number) => void;
+  setUntil?: (key: string, value: number, expiresAt: number) => void;
+  evictExpired?: (now: number) => void;
   get: (key: string) => number | null;
 
   incr: (key: string, incrementAmount?: number) => number;
