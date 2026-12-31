@@ -1,37 +1,56 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { Analytics } from "./analytics";
+import type { Redis } from "./types";
 
-test("analytics buckets expire atomically after 90 days from the bucket end", async () => {
-  const originalNow = Date.now;
-  const now = 1_700_000_000_000;
-  Date.now = () => now;
-  const calls: unknown[][] = [];
-  const redis = {
-    eval: async (...args: unknown[]) => {
-      calls.push(args);
-      return 1;
-    },
-  };
+const hour = 3_600_000;
+const start = Math.floor(Date.now() / hour) * hour;
+const event = { identifier: "id", success: true, time: start + 1, country: "US" };
 
-  try {
-    const analytics = new Analytics({ redis: redis as never, prefix: "retention-test" });
-    await analytics.record({ identifier: "id", success: true, time: now });
+test("keep dashboard keys and members, expiring once per client, prefix and hour", async () => {
+  const zincrby = mock(async () => 1);
+  const pexpireat = mock(async () => 1);
+  const redis = { zincrby, pexpireat } as unknown as Redis;
+  const analytics = new Analytics({ redis });
+  const key = `@upstash/ratelimit:events:${start}`;
+  const expiry = start + hour + 90 * 24 * hour;
 
-    const bucketStart = Math.floor(now / (60 * 60 * 1000)) * (60 * 60 * 1000);
-    const expiresAt = bucketStart + 60 * 60 * 1000 + 90 * 24 * 60 * 60 * 1000;
-    expect(calls).toHaveLength(1);
-    expect(calls[0][1]).toEqual([`retention-test:events:${bucketStart}`]);
-    expect(calls[0][2]).toEqual(['{"identifier":"id","success":true}', expiresAt]);
-    expect(calls[0][0]).toContain('redis.call("ZINCRBY"');
-    expect(calls[0][0]).toContain('redis.call("PEXPIREAT"');
+  await Promise.all([analytics.record(event), new Analytics({ redis }).record(event)]);
+  await analytics.record({ ...event, time: start + hour });
+  await analytics.record(event);
+  await new Analytics({ redis, prefix: "custom" }).record(event);
+  await new Analytics({ redis: { zincrby, pexpireat } as unknown as Redis }).record(event);
 
-    await analytics.record({
-      identifier: "old-id",
-      success: true,
-      time: now - 91 * 24 * 60 * 60 * 1000,
-    });
-    expect(calls).toHaveLength(1);
-  } finally {
-    Date.now = originalNow;
-  }
+  expect(zincrby).toHaveBeenCalledTimes(6);
+  expect(zincrby.mock.calls[0]).toEqual([key, 1, '{"identifier":"id","success":true,"country":"US"}']);
+  expect(pexpireat.mock.calls).toEqual([
+    [key, expiry],
+    [`@upstash/ratelimit:events:${start + hour}`, expiry + hour],
+    [`custom:events:${start}`, expiry],
+    [key, expiry],
+  ]);
+});
+
+test("retry an unconfirmed expiry without repeating ingestion", async () => {
+  const zincrby = mock(async () => 1);
+  const pexpireat = mock(async () => 1).mockResolvedValueOnce(0).mockRejectedValueOnce(new Error("expiry"));
+  const analytics = new Analytics({ redis: { zincrby, pexpireat } as unknown as Redis });
+  await analytics.record(event);
+  await expect(analytics.record(event)).rejects.toThrow("expiry");
+  await analytics.record(event);
+  await analytics.record(event);
+  expect(zincrby).toHaveBeenCalledTimes(4);
+  expect(pexpireat).toHaveBeenCalledTimes(3);
+});
+
+test("clients without pexpireat still ingest events", async () => {
+  const zincrby = mock(async () => 1);
+  await new Analytics({ redis: { zincrby } as unknown as Redis }).record(event);
+  expect(zincrby).toHaveBeenCalledTimes(1);
+});
+
+test("late events cannot recreate expired buckets", async () => {
+  const zincrby = mock(async () => 1);
+  const analytics = new Analytics({ redis: { zincrby } as unknown as Redis });
+  await analytics.record({ ...event, time: start - 91 * 24 * hour });
+  expect(zincrby).toHaveBeenCalledTimes(0);
 });

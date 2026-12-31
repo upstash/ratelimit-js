@@ -1,7 +1,7 @@
 # Upstash Rate Limit
 
 [![npm (scoped)](https://img.shields.io/npm/v/@upstash/ratelimit)](https://www.npmjs.com/package/@upstash/ratelimit)
-[![Tests](https://github.com/upstash/ratelimit/actions/workflows/tests.yaml/badge.svg)](https://github.com/upstash/ratelimit/actions/workflows/tests.yaml)
+[![skills.sh](https://skills.sh/b/upstash/skills)](https://skills.sh/upstash/skills/upstash-ratelimit-js)
 
 > [!NOTE]
 >  **This project is in GA Stage.**
@@ -37,7 +37,16 @@ import { Ratelimit } from "https://cdn.skypack.dev/@upstash/ratelimit@latest";
 
 ### Create database
 
-Create a new redis database on [upstash](https://console.upstash.com/). See [here](https://github.com/upstash/upstash-redis#quick-start) for documentation on how to create a redis instance.
+If you are using an AI agent, give it this prompt:
+
+```
+Read https://upstash.com/get-started.md and set up Upstash,
+then create a Redis database and add its credentials to my .env
+```
+
+This connects the [Upstash MCP server](https://upstash.com/docs/agent-resources/mcp) and installs the Upstash skills.
+
+To do it by hand instead, create a Redis database in the [Upstash Console](https://console.upstash.com/redis). See [Create an Upstash Redis Database](https://upstash.com/docs/redis/overall/getstarted#1-create-an-upstash-redis-database) in the docs for the steps.
 
 ### Basic Usage
 
@@ -72,15 +81,34 @@ return "Here you go!";
 
 For more information on getting started, you can refer to [our documentation](https://upstash.com/docs/oss/sdks/ts/ratelimit/gettingstarted).
 
-For preview-first cleanup guidance for legacy analytics buckets, see [the analytics cleanup procedure](./examples/README.md).
-
 [Here's a complete nextjs example](https://github.com/upstash/ratelimit/tree/main/examples/nextjs)
+
+## Analytics retention
+
+Each hourly analytics sorted set expires 90 days after the hour ends. The SDK records the event first, then sets the expiry once per Redis client and bucket in each process. If Redis reports a missing key or the expiry fails, the next event retries. Custom clients without `pexpireat` still record events but must manage retention separately. Await `pending` or pass it to `waitUntil` in edge runtimes.
+
+### Preview legacy buckets before cleanup
+
+1. Start with a read only scan. For the default prefix, run `SCAN 0 MATCH @upstash/ratelimit:events:* COUNT 100`. Continue with each returned cursor until it reaches zero. Escape any Redis glob characters in a custom prefix. Limit pages per run and save the cursor.
+2. Deduplicate keys. Require the exact configured prefix followed by `:events:` and only decimal digits. The suffix must be a safe integer in milliseconds divisible by 3,600,000. Require `TYPE` of `zset` and `PTTL` of `-1`. Skip all other keys, including limiter counters.
+3. Preview each exact key and its deadline, calculated as the suffix plus 3,600,000 plus 7,776,000,000 milliseconds. Flag deadlines in the past for immediate deletion. Review the list and counts before applying anything.
+4. After approval, process small batches. For each approved key, use `WATCH`, repeat the checks, then queue `PEXPIREAT <key> <deadline-ms>` inside `MULTI` and run `EXEC`. Use a dedicated connection. Unwatch skipped keys and review any transaction conflicts again. A past deadline deletes the key immediately. Verify remaining TTLs with `PTTL`.
 
 ## Documentation
 
 See [the documentation](https://upstash.com/docs/redis/sdks/ratelimit-ts/overview) for more information details about this package.
 
 The npm package includes TypeScript source in `node_modules/@upstash/ratelimit/src/` and documentation in `node_modules/@upstash/ratelimit/docs/`. Start with `src/index.ts` to explore the source.
+
+## Agent Skills
+
+The [Upstash skills](https://skills.sh/upstash/skills) teach coding agents how to use this SDK and other Upstash products. Install them with:
+
+```bash
+npx skills add upstash/skills
+```
+
+See the [docs](https://upstash.com/docs/agent-resources/skills) for other ways to install them.
 
 ## Telemetry
 
