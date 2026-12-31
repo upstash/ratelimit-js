@@ -1,5 +1,6 @@
 import type { Duration } from "./duration";
 import { ms } from "./duration";
+import { integerReply, tupleReply } from "./reply";
 import { safeEval } from "./hash";
 import { assertKeyIsFree, escapePattern } from "./identifier";
 import { RESET_SCRIPT, SCRIPTS } from "./lua-scripts/hash";
@@ -220,7 +221,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.fixedWindow.limit,
           [key, ...dynamicLimitKeys],
           [tokens, windowDuration, incrementBy],
-        ) as [number, number];
+        ).then(reply => tupleReply(reply, 2));
 
         const success = usedTokensAfterUpdate <= effectiveLimit;
         const remainingTokens = Math.max(0, effectiveLimit - usedTokensAfterUpdate);
@@ -256,7 +257,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.fixedWindow.getRemaining,
           [key, ...dynamicLimitKeys],
           [tokens],
-        ) as [number, number];
+        ).then(reply => tupleReply(reply, 2));
 
         return {
           remaining: Math.max(0, remaining),
@@ -343,7 +344,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.slidingWindow.limit,
           [currentKey, previousKey, ...dynamicLimitKeys],
           [tokens, now, windowSize, incrementBy],
-        ) as [number, number];
+        ).then(reply => tupleReply(reply, 2));
 
         const success = remainingTokens >= 0;
         const reset = (currentWindow + 1) * windowSize;
@@ -382,7 +383,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.slidingWindow.getRemaining,
           [currentKey, previousKey, ...dynamicLimitKeys],
           [tokens, now, windowSize],
-        ) as [number, number];
+        ).then(reply => tupleReply(reply, 2));
 
         return {
           remaining: Math.max(0, remaining),
@@ -472,7 +473,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.tokenBucket.limit,
           [identifier, ...dynamicLimitKeys],
           [maxTokens, intervalDuration, refillRate, now, incrementBy],
-        ) as [number, number, number];
+        ).then(reply => tupleReply(reply, 3));
 
         const success = remaining >= 0;
         
@@ -505,7 +506,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.tokenBucket.getRemaining,
           [identifier, ...dynamicLimitKeys],
           [maxTokens],
-        ) as [number, number, number];
+        ).then(reply => tupleReply(reply, 3));
 
         const freshRefillAt = Date.now() + intervalDuration
         const identifierRefillsAt = refilledAt + intervalDuration
@@ -599,7 +600,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
               SCRIPTS.singleRegion.cachedFixedWindow.limit,
               [key],
               [windowDuration, incrementBy]
-            )
+            ).then(integerReply)
             : Promise.resolve();
 
           return {
@@ -616,7 +617,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.cachedFixedWindow.limit,
           [key],
           [windowDuration, incrementBy]
-        ) as number;
+        ).then(integerReply);
         ctx.cache.set(key, usedTokensAfterUpdate);
         const remaining = tokens - usedTokensAfterUpdate;
 
@@ -651,7 +652,7 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           SCRIPTS.singleRegion.cachedFixedWindow.getRemaining,
           [key],
           [null],
-        ) as number;
+        ).then(integerReply);
         return {
           remaining: Math.max(0, tokens - usedTokens),
           reset: (bucket + 1) * windowDuration,
