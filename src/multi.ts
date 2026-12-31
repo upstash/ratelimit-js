@@ -23,6 +23,18 @@ function randomId(): string {
   return result;
 }
 
+/**
+ * Maps each request id to the tokens it used, given a list of
+ * `[requestId, tokens, requestId, tokens, ...]`
+ */
+function getTokensById(fields: string[]): Map<string, number> {
+  const tokensById = new Map<string, number>();
+  for (let i = 0; i < fields.length; i += 2) {
+    tokensById.set(fields[i], Number.parseInt(fields[i + 1]));
+  }
+  return tokensById;
+}
+
 export type MultiRegionRatelimitConfig = {
   /**
    * Instances of `@upstash/redis`
@@ -250,16 +262,8 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
         async function sync() {
           const individualIDs = await Promise.all(dbs.map((s) => s.request));
 
-          const allIDs = [
-            ...new Set(
-              individualIDs.flat().reduce((acc: string[], curr, index) => {
-                if (index % 2 === 0) {
-                  acc.push(curr);
-                }
-                return acc;
-              }, [])
-            ).values(),
-          ];
+          const tokensById = getTokensById(individualIDs.flat());
+          const allIDs = [...tokensById.keys()];
 
           for (const db of dbs) {
             const usedDbTokensRequest = await db.request;
@@ -301,7 +305,7 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
             }
 
             for (const requestId of diff) {
-              await db.redis.hset(key, { [requestId]: incrementBy });
+              await db.redis.hset(key, { [requestId]: tokensById.get(requestId) });
             }
           }
         }
@@ -497,18 +501,8 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
         async function sync() {
           const res = await Promise.all(dbs.map((s) => s.request));
 
-          const allCurrentIds = [
-            ...new Set(
-              res
-                .flatMap(([current]) => current)
-                .reduce((acc: string[], curr, index) => {
-                  if (index % 2 === 0) {
-                    acc.push(curr);
-                  }
-                  return acc;
-                }, [])
-            ).values(),
-          ];
+          const tokensById = getTokensById(res.flatMap(([current]) => current));
+          const allCurrentIds = [...tokensById.keys()];
 
           for (const db of dbs) {
             const [current, _previous, _success] = await db.request;
@@ -546,7 +540,7 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
             }
 
             for (const requestId of diff) {
-              await db.redis.hset(currentKey, { [requestId]: incrementBy });
+              await db.redis.hset(currentKey, { [requestId]: tokensById.get(requestId) });
             }
           }
         }
