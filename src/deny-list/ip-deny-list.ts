@@ -11,6 +11,12 @@ export class ThresholdError extends Error {
   }
 }
 
+export const assertValidThreshold = (threshold: number): void => {
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > 8) {
+    throw new ThresholdError(threshold);
+  }
+};
+
 /**
  * Fetches the ips from the ipsum.txt at github
  * 
@@ -24,9 +30,7 @@ export class ThresholdError extends Error {
  * @returns list of ips
  */
 const getIpDenyList = async (threshold: number) => {
-  if (typeof threshold !== "number" || threshold < 1 || threshold > 8) {
-    throw new ThresholdError(threshold)
-  }
+  assertValidThreshold(threshold);
 
   try {
     // Fetch data from the URL
