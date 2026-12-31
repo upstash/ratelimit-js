@@ -2,6 +2,17 @@ import type { Aggregate } from "@upstash/core-analytics";
 import { Analytics as CoreAnalytics } from "@upstash/core-analytics";
 import type { Redis } from "./types";
 
+const hour = 3_600_000;
+const retention = 90 * 24 * hour;
+
+type ExpiryCache = {
+  checkedAt: number;
+  buckets: Map<string, { expiresAt: number; pending?: Promise<void> }>;
+};
+
+// Share in-flight and confirmed expiries across limiters using the same client.
+const expiries = new WeakMap<Redis, ExpiryCache>();
+
 export type Geo = {
   country?: string;
   city?: string;
@@ -36,13 +47,18 @@ export class Analytics {
   private readonly analytics: CoreAnalytics;
   private readonly table = "events";
 
+  private readonly redis: Redis;
+  private readonly prefix: string;
+
   constructor(config: AnalyticsConfig) {
+    this.redis = config.redis;
+    this.prefix = config.prefix ?? "@upstash/ratelimit";
     this.analytics = new CoreAnalytics({
       // @ts-expect-error we need to fix the types in core-analytics, it should only require the methods it needs, not the whole sdk
       redis: config.redis,
-      window: "1h",
-      prefix: config.prefix ?? "@upstash/ratelimit",
-      retention: "90d",
+      window: hour,
+      prefix: this.prefix,
+      retention,
     });
   }
 
@@ -65,7 +81,43 @@ export class Analytics {
   }
 
   public async record(event: Event): Promise<void> {
+    const bucket = this.analytics.getBucket(event.time);
+    const expiresAt = bucket + hour + retention;
+    const now = Date.now();
+    if (expiresAt <= now) return;
+
     await this.analytics.ingest(this.table, event);
+    if (typeof this.redis.pexpireat !== "function") return;
+
+    let cache = expiries.get(this.redis);
+    if (!cache) {
+      cache = { checkedAt: now, buckets: new Map() };
+      expiries.set(this.redis, cache);
+    } else if (now - cache.checkedAt >= hour) {
+      for (const [key, entry] of cache.buckets) {
+        if (entry.expiresAt <= now) cache.buckets.delete(key);
+      }
+      cache.checkedAt = now;
+    }
+
+    const key = `${this.prefix}:${this.table}:${bucket}`;
+    const { buckets } = cache;
+    const existing = buckets.get(key);
+    if (existing) return existing.pending;
+
+    // Redis can return 0 if the write isn't visible yet. Retry on the next event.
+    const pending = this.redis.pexpireat(key, expiresAt).then(
+      (result) => {
+        if (result === 1) buckets.set(key, { expiresAt });
+        else buckets.delete(key);
+      },
+      (error) => {
+        buckets.delete(key);
+        throw error;
+      },
+    );
+    buckets.set(key, { expiresAt, pending });
+    return pending;
   }
 
   public async series<TFilter extends keyof Omit<Event, "time">>(
