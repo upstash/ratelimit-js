@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, mock, setSystemTime, test } from "bun:test";
 import { Analytics } from "./analytics";
 import type { Redis } from "./types";
 
@@ -53,4 +53,34 @@ test("late events cannot recreate expired buckets", async () => {
   const analytics = new Analytics({ redis: { zincrby } as unknown as Redis });
   await analytics.record({ ...event, time: start - 91 * 24 * hour });
   expect(zincrby).toHaveBeenCalledTimes(0);
+});
+
+test("an ingest crossing the retention deadline reapplies an expired TTL", async () => {
+  const deadline = start + hour + 90 * 24 * hour;
+  const pexpireat = mock(async () => 1);
+  const zincrby = mock(async () => 1);
+  const analytics = new Analytics({ redis: { zincrby, pexpireat } as unknown as Redis });
+  try {
+    setSystemTime(new Date(deadline - 60_000));
+    await analytics.record(event);
+    zincrby.mockImplementationOnce(async () => {
+      setSystemTime(new Date(deadline));
+      return 1;
+    });
+    await analytics.record(event);
+    expect(pexpireat.mock.calls).toEqual(Array.from({ length: 2 }, () => [
+      `@upstash/ratelimit:events:${start}`, deadline,
+    ]));
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("invalid timestamps never create buckets", async () => {
+  const zincrby = mock(async () => 1);
+  const analytics = new Analytics({ redis: { zincrby } as unknown as Redis });
+  for (const time of [Number.NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+    await expect(analytics.record({ ...event, time })).rejects.toThrow(RangeError);
+  }
+  expect(zincrby).not.toHaveBeenCalled();
 });

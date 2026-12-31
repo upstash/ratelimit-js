@@ -83,11 +83,21 @@ export class Analytics {
   public async record(event: Event): Promise<void> {
     const bucket = this.analytics.getBucket(event.time);
     const expiresAt = bucket + hour + retention;
-    const now = Date.now();
-    if (expiresAt <= now) return;
+    if (!Number.isSafeInteger(event.time) || !Number.isSafeInteger(expiresAt)) {
+      throw new RangeError("Invalid analytics event timestamp");
+    }
+    if (expiresAt <= Date.now()) return;
 
     await this.analytics.ingest(this.table, event);
     if (typeof this.redis.pexpireat !== "function") return;
+
+    const key = `${this.prefix}:${this.table}:${bucket}`;
+    const now = Date.now();
+    // A delayed write can recreate a bucket after its confirmed expiry.
+    if (expiresAt <= now) {
+      await this.redis.pexpireat(key, expiresAt);
+      return;
+    }
 
     let cache = expiries.get(this.redis);
     if (!cache) {
@@ -100,7 +110,6 @@ export class Analytics {
       cache.checkedAt = now;
     }
 
-    const key = `${this.prefix}:${this.table}:${bucket}`;
     const { buckets } = cache;
     const existing = buckets.get(key);
     if (existing) return existing.pending;
