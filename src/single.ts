@@ -6,15 +6,13 @@ import { RESET_SCRIPT, SCRIPTS } from "./lua-scripts/hash";
 import { tokenBucketIdentifierNotFound } from "./lua-scripts/single";
 import { DEFAULT_PREFIX, DYNAMIC_LIMIT_KEY_SUFFIX } from "./constants";
 
-import { Cache } from "./cache";
 import { Ratelimit } from "./ratelimit";
 import { addTelemetry } from "./telemetry";
-import type { Algorithm, EphemeralCache, RegionContext } from "./types";
+import type { Algorithm, RegionContext } from "./types";
 import type { Redis as RedisCore } from "./types";
 
 // Fix for https://github.com/upstash/ratelimit-js/issues/125
 type Redis = Pick<RedisCore, "evalsha" | "get" | "set">
-const CACHED_FIXED_WINDOW_BUCKETS = Symbol("cachedFixedWindowBuckets");
 
 export type RegionRatelimitConfig = {
   /**
@@ -570,165 +568,126 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
     window: Duration,
   ): Algorithm<RegionContext> {
     const windowDuration = ms(window);
-    const customCacheBuckets = new WeakMap<EphemeralCache, Map<number, Set<string>>>();
-
-    const getCacheBuckets = (cache: EphemeralCache): Map<number, Set<string>> => {
-      if (cache instanceof Cache) {
-        return cache.getMetadata(CACHED_FIXED_WINDOW_BUCKETS, () => new Map());
-      }
-      let buckets = customCacheBuckets.get(cache);
-      if (!buckets) {
-        buckets = new Map();
-        customCacheBuckets.set(cache, buckets);
-      }
-      return buckets;
-    };
-
-    const evictExpiredBuckets = (cache: EphemeralCache, currentTime: number): void => {
-      const buckets = getCacheBuckets(cache);
-      for (const [reset, keys] of buckets) {
-        if (reset <= currentTime) {
-          for (const oldKey of keys) {
-            cache.pop(oldKey);
-          }
-          buckets.delete(reset);
-        }
-      }
-    };
-
-    const trackKey = (cache: EphemeralCache, reset: number, key: string): void => {
-      const buckets = getCacheBuckets(cache);
-      let keys = buckets.get(reset);
-      if (!keys) {
-        keys = new Set();
-        buckets.set(reset, keys);
-      }
-      keys.add(key);
-    };
 
     return () => ({
-        async limit(ctx: RegionContext, identifier: string, rate?: number) {
-          if (!ctx.cache) {
-            throw new Error("This algorithm requires a cache");
-          }
+      async limit(ctx: RegionContext, identifier: string, rate?: number) {
+        if (!ctx.cache) {
+          throw new Error("This algorithm requires a cache");
+        }
 
-          if (ctx.dynamicLimits) {
-            console.warn(
-              "Warning: Dynamic limits are not yet supported for cachedFixedWindow algorithm. " +
-              "The dynamicLimits option will be ignored."
-            );
-          }
+        if (ctx.dynamicLimits) {
+          console.warn(
+            "Warning: Dynamic limits are not yet supported for cachedFixedWindow algorithm. " +
+            "The dynamicLimits option will be ignored."
+          );
+        }
 
-          const now = Date.now();
-          const bucket = Math.floor(now / windowDuration);
-          const reset = (bucket + 1) * windowDuration;
-          evictExpiredBuckets(ctx.cache, now);
-          const key = [identifier, bucket].join(":");
-          const incrementBy = rate ?? 1;
+        const now = Date.now();
+        ctx.cache.evictExpired?.(now);
+        const bucket = Math.floor(now / windowDuration);
+        const key = [identifier, bucket].join(":");
+        const reset = (bucket + 1) * windowDuration;
+        const incrementBy = rate ?? 1;
 
-          const hit = typeof ctx.cache.get(key) === "number";
-          if (hit) {
-            const cachedTokensAfterUpdate = ctx.cache.incr(key, incrementBy);
-            // used == tokens still succeeds, matching the cache-miss path below
-            const success = cachedTokensAfterUpdate <= tokens;
+        const hit = typeof ctx.cache.get(key) === "number";
+        if (hit) {
+          const cachedTokensAfterUpdate = ctx.cache.incr(key, incrementBy);
+          // used == tokens still succeeds, matching the cache-miss path below
+          const success = cachedTokensAfterUpdate <= tokens;
 
-            const pending = success
-              ? safeEval(
-                ctx,
-                SCRIPTS.singleRegion.cachedFixedWindow.limit,
-                [key],
-                [windowDuration, incrementBy]
-              )
-              : Promise.resolve();
-
-            return {
-              success,
-              limit: tokens,
-              remaining: tokens - cachedTokensAfterUpdate,
-              reset: reset,
-              pending,
-            };
-          }
-
-          const usedTokensAfterUpdate = await safeEval(
-            ctx,
-            SCRIPTS.singleRegion.cachedFixedWindow.limit,
-            [key],
-            [windowDuration, incrementBy]
-          ) as number;
-          // The Redis request can finish after this fixed window has expired. Do
-          // not leave that old bucket in the local cache after a newer request
-          // has already had a chance to evict it.
-          if (Math.floor(Date.now() / windowDuration) === bucket) {
-            ctx.cache.set(key, usedTokensAfterUpdate);
-            trackKey(ctx.cache, reset, key);
-          }
-          const remaining = tokens - usedTokensAfterUpdate;
+          const pending = success
+            ? safeEval(
+              ctx,
+              SCRIPTS.singleRegion.cachedFixedWindow.limit,
+              [key],
+              [windowDuration, incrementBy]
+            )
+            : Promise.resolve();
 
           return {
-            success: remaining >= 0,
+            success,
             limit: tokens,
-            remaining,
+            remaining: tokens - cachedTokensAfterUpdate,
             reset: reset,
-            pending: Promise.resolve(),
+            pending,
           };
-        },
-        async getRemaining(ctx: RegionContext, identifier: string) {
-          if (!ctx.cache) {
-            throw new Error("This algorithm requires a cache");
-          }
+        }
 
-          const now = Date.now();
-          const bucket = Math.floor(now / windowDuration);
-          evictExpiredBuckets(ctx.cache, now);
-          const key = [identifier, bucket].join(":");
+        const usedTokensAfterUpdate = await safeEval(
+          ctx,
+          SCRIPTS.singleRegion.cachedFixedWindow.limit,
+          [key],
+          [windowDuration, incrementBy]
+        ) as number;
+        if (ctx.cache.setUntil) {
+          ctx.cache.setUntil(key, usedTokensAfterUpdate, reset);
+        } else if (Date.now() < reset) {
+          ctx.cache.set(key, usedTokensAfterUpdate);
+        }
+        const remaining = tokens - usedTokensAfterUpdate;
 
-          const hit = typeof ctx.cache.get(key) === "number";
-          if (hit) {
-            const cachedUsedTokens = ctx.cache.get(key) ?? 0;
-            return {
-              remaining: Math.max(0, tokens - cachedUsedTokens),
-              reset: (bucket + 1) * windowDuration,
-              limit: tokens
-            };
-          }
+        return {
+          success: remaining >= 0,
+          limit: tokens,
+          remaining,
+          reset: reset,
+          pending: Promise.resolve(),
+        };
+      },
+      async getRemaining(ctx: RegionContext, identifier: string) {
+        if (!ctx.cache) {
+          throw new Error("This algorithm requires a cache");
+        }
 
-          const usedTokens = await safeEval(
-            ctx,
-            SCRIPTS.singleRegion.cachedFixedWindow.getRemaining,
-            [key],
-            [null],
-          ) as number;
+        const now = Date.now();
+        ctx.cache.evictExpired?.(now);
+        const bucket = Math.floor(now / windowDuration);
+        const key = [identifier, bucket].join(":");
+
+        const hit = typeof ctx.cache.get(key) === "number";
+        if (hit) {
+          const cachedUsedTokens = ctx.cache.get(key) ?? 0;
           return {
-            remaining: Math.max(0, tokens - usedTokens),
+            remaining: Math.max(0, tokens - cachedUsedTokens),
             reset: (bucket + 1) * windowDuration,
             limit: tokens
           };
-        },
-        async resetTokens(ctx: RegionContext, identifier: string) {
-          // Empty the cache
-          if (!ctx.cache) {
-            throw new Error("This algorithm requires a cache");
-          }
+        }
 
-          const now = Date.now();
-          const bucket = Math.floor(now / windowDuration);
-          const reset = (bucket + 1) * windowDuration;
-          evictExpiredBuckets(ctx.cache, now);
-          const key = [identifier, bucket].join(":");
-          ctx.cache.pop(key);
-          getCacheBuckets(ctx.cache).get(reset)?.delete(key);
+        const usedTokens = await safeEval(
+          ctx,
+          SCRIPTS.singleRegion.cachedFixedWindow.getRemaining,
+          [key],
+          [null],
+        ) as number;
+        return {
+          remaining: Math.max(0, tokens - usedTokens),
+          reset: (bucket + 1) * windowDuration,
+          limit: tokens
+        };
+      },
+      async resetTokens(ctx: RegionContext, identifier: string) {
+        // Empty the cache
+        if (!ctx.cache) {
+          throw new Error("This algorithm requires a cache");
+        }
 
-          const pattern = [escapePattern(identifier), "*"].join(":");
-          const start = `${identifier}:`;
+        const now = Date.now();
+        ctx.cache.evictExpired?.(now);
+        const bucket = Math.floor(now / windowDuration);
+        const key = [identifier, bucket].join(":");
+        ctx.cache.pop(key)
 
-          await safeEval(
-            ctx,
-            RESET_SCRIPT,
-            [pattern],
-            [start],
-          ) as number;
-        },
-      });
+        const pattern = [escapePattern(identifier), "*"].join(":");
+        const start = `${identifier}:`;
+
+        await safeEval(
+          ctx,
+          RESET_SCRIPT,
+          [pattern],
+          [start],
+        ) as number;
+      },
+    });
   }
 }
