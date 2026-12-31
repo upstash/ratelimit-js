@@ -4,6 +4,7 @@ import { DEFAULT_PREFIX, DYNAMIC_LIMIT_KEY_SUFFIX } from "./constants";
 import { assertResetIsFree } from "./identifier";
 import type { Algorithm, Context, LimitOptions, LimitPayload, RatelimitResponse, Redis } from "./types";
 import { checkDenyList, checkDenyListCache, defaultDeniedResponse, resolveLimitPayload } from "./deny-list/index";
+import { assertValidThreshold } from "./deny-list/ip-deny-list";
 
 export class TimeoutError extends Error {
   constructor() {
@@ -133,6 +134,9 @@ export abstract class Ratelimit<TContext extends Context> {
 
     this.enableProtection = config.enableProtection ?? false;
     this.denyListThreshold = config.denyListThreshold ?? 6;
+    if (this.enableProtection) {
+      assertValidThreshold(this.denyListThreshold);
+    }
 
     this.primaryRedis = ("redis" in this.ctx) ? this.ctx.redis : this.ctx.regionContexts[0].redis;
 
