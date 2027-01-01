@@ -2,15 +2,14 @@ import { Cache } from "./cache";
 import { DEFAULT_PREFIX } from "./constants";
 import type { Duration } from "./duration";
 import { ms } from "./duration";
+import { integerReply, slidingReply, windowReply } from "./reply";
 import { safeEval } from "./hash";
 import { escapePattern } from "./identifier";
 import { RESET_SCRIPT, SCRIPTS } from "./lua-scripts/hash";
 
 import { Ratelimit } from "./ratelimit";
 import { addTelemetry } from "./telemetry";
-import type { Algorithm, MultiRegionContext } from "./types";
-
-import type { Redis } from "./types";
+import type { Algorithm, MultiRegionContext, Redis } from "./types";
 
 function randomId(): string {
   let result = "";
@@ -216,31 +215,17 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
           }
         }
 
-        const dbs: { redis: Redis; request: Promise<string[]> }[] =
-          ctx.regionContexts.map((regionContext) => ({
-            redis: regionContext.redis,
-            request: safeEval(
-              regionContext,
-              SCRIPTS.multiRegion.fixedWindow.limit,
-              [key],
-              [requestId, windowDuration, incrementBy]
-            ) as Promise<string[]>,
-          }));
+        const dbs = ctx.regionContexts.map((regionContext) => ({
+          redis: regionContext.redis,
+          request: safeEval(
+            regionContext,
+            SCRIPTS.multiRegion.fixedWindow.limit,
+            [key],
+            [requestId, windowDuration, incrementBy]
+          ).then(reply => windowReply(reply, true)),
+        }));
 
-        // The firstResponse is an array of string at every EVEN indexes and rate at which the tokens are used at every ODD indexes
-        const firstResponse = await Promise.any(dbs.map((s) => s.request));
-
-        const usedTokens = firstResponse.reduce(
-          (accTokens: number, usedToken, index) => {
-            let parsedToken = 0;
-            if (index % 2) {
-              parsedToken = Number.parseInt(usedToken);
-            }
-
-            return accTokens + parsedToken;
-          },
-          0
-        );
+        const { used: usedTokens } = await Promise.any(dbs.map((s) => s.request));
 
         const remaining = tokens - usedTokens;
 
@@ -250,41 +235,10 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
         async function sync() {
           const individualIDs = await Promise.all(dbs.map((s) => s.request));
 
-          const allIDs = [
-            ...new Set(
-              individualIDs.flat().reduce((acc: string[], curr, index) => {
-                if (index % 2 === 0) {
-                  acc.push(curr);
-                }
-                return acc;
-              }, [])
-            ).values(),
-          ];
+          const allIDs = [...new Set(individualIDs.flatMap(window => window.ids))];
 
           for (const db of dbs) {
-            const usedDbTokensRequest = await db.request;
-            const usedDbTokens = usedDbTokensRequest.reduce(
-              (accTokens: number, usedToken, index) => {
-                let parsedToken = 0;
-                if (index % 2) {
-                  parsedToken = Number.parseInt(usedToken);
-                }
-
-                return accTokens + parsedToken;
-              },
-              0
-            );
-
-            const dbIdsRequest = await db.request;
-            const dbIds = dbIdsRequest.reduce(
-              (ids: string[], currentId, index) => {
-                if (index % 2 === 0) {
-                  ids.push(currentId);
-                }
-                return ids;
-              },
-              []
-            );
+            const { used: usedDbTokens, ids: dbIds } = await db.request;
             /**
              * If the bucket in this db is already full, it doesn't matter which ids it contains.
              * So we do not have to sync.
@@ -333,30 +287,17 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
         const bucket = Math.floor(Date.now() / windowDuration);
         const key = [identifier, bucket].join(":");
 
-        const dbs: { redis: Redis; request: Promise<string[]> }[] =
-          ctx.regionContexts.map((regionContext) => ({
-            redis: regionContext.redis,
-            request: safeEval(
-              regionContext,
-              SCRIPTS.multiRegion.fixedWindow.getRemaining,
-              [key],
-              [null]
-            ) as Promise<string[]>,
-          }));
+        const dbs = ctx.regionContexts.map((regionContext) => ({
+          redis: regionContext.redis,
+          request: safeEval(
+            regionContext,
+            SCRIPTS.multiRegion.fixedWindow.getRemaining,
+            [key],
+            [null]
+          ).then(windowReply),
+        }));
 
-        // The firstResponse is an array of string at every EVEN indexes and rate at which the tokens are used at every ODD indexes
-        const firstResponse = await Promise.any(dbs.map((s) => s.request));
-        const usedTokens = firstResponse.reduce(
-          (accTokens: number, usedToken, index) => {
-            let parsedToken = 0;
-            if (index % 2) {
-              parsedToken = Number.parseInt(usedToken);
-            }
-
-            return accTokens + parsedToken;
-          },
-          0
-        );
+        const { used: usedTokens } = await Promise.any(dbs.map((s) => s.request));
 
         return {
           remaining: Math.max(0, tokens - usedTokens),
@@ -444,50 +385,26 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
             SCRIPTS.multiRegion.slidingWindow.limit,
             [currentKey, previousKey],
             [tokens, now, windowDuration, requestId, incrementBy]
-            // lua seems to return `1` for true and `null` for false
-          ) as Promise<[string[], string[], 1 | null]>,
+          ).then(slidingReply),
         }));
 
         const percentageInCurrent = (now % windowDuration) / windowDuration;
-        const [current, previous, success] = await Promise.any(
+        const { current, previous, success } = await Promise.any(
           dbs.map((s) => s.request)
         );
 
         // in the case of success, the new request is not included in the current array.
         // add it manually
         if (success) {
-          current.push(requestId, incrementBy.toString());
+          current.ids.push(requestId);
+          current.used += incrementBy;
         }
 
-        const previousUsedTokens = previous.reduce(
-          (accTokens: number, usedToken, index) => {
-            let parsedToken = 0;
-            if (index % 2) {
-              parsedToken = Number.parseInt(usedToken);
-            }
-
-            return accTokens + parsedToken;
-          },
-          0
-        );
-
-        const currentUsedTokens = current.reduce(
-          (accTokens: number, usedToken, index) => {
-            let parsedToken = 0;
-            if (index % 2) {
-              parsedToken = Number.parseInt(usedToken);
-            }
-
-            return accTokens + parsedToken;
-          },
-          0
-        );
-
         const previousPartialUsed = Math.ceil(
-          previousUsedTokens * (1 - percentageInCurrent)
+          previous.used * (1 - percentageInCurrent)
         );
 
-        const usedTokens = previousPartialUsed + currentUsedTokens;
+        const usedTokens = previousPartialUsed + current.used;
 
         const remaining = tokens - usedTokens;
 
@@ -497,39 +414,10 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
         async function sync() {
           const res = await Promise.all(dbs.map((s) => s.request));
 
-          const allCurrentIds = [
-            ...new Set(
-              res
-                .flatMap(([current]) => current)
-                .reduce((acc: string[], curr, index) => {
-                  if (index % 2 === 0) {
-                    acc.push(curr);
-                  }
-                  return acc;
-                }, [])
-            ).values(),
-          ];
+          const allCurrentIds = [...new Set(res.flatMap(({ current }) => current.ids))];
 
           for (const db of dbs) {
-            const [current, _previous, _success] = await db.request;
-            const dbIds = current.reduce((ids: string[], currentId, index) => {
-              if (index % 2 === 0) {
-                ids.push(currentId);
-              }
-              return ids;
-            }, []);
-
-            const usedDbTokens = current.reduce(
-              (accTokens: number, usedToken, index) => {
-                let parsedToken = 0;
-                if (index % 2) {
-                  parsedToken = Number.parseInt(usedToken);
-                }
-
-                return accTokens + parsedToken;
-              },
-              0
-            );
+            const { current: { ids: dbIds, used: usedDbTokens } } = await db.request;
             /**
              * If the bucket in this db is already full, it doesn't matter which ids it contains.
              * So we do not have to sync.
@@ -551,7 +439,6 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
           }
         }
 
-        // const success = remaining >= 0;
         const reset = (currentWindow + 1) * windowDuration;
         if (ctx.cache) {
           if (!success) {
@@ -562,7 +449,7 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
           }
         }
         return {
-          success: Boolean(success),
+          success,
           limit: tokens,
           remaining: Math.max(0, remaining),
           reset,
@@ -584,8 +471,7 @@ export class MultiRegionRatelimit extends Ratelimit<MultiRegionContext> {
             SCRIPTS.multiRegion.slidingWindow.getRemaining,
             [currentKey, previousKey],
             [now, windowSize]
-            // lua seems to return `1` for true and `null` for false
-          ) as Promise<number>,
+          ).then(integerReply),
         }));
 
         const usedTokens = await Promise.any(dbs.map((s) => s.request));
