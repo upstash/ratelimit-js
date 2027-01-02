@@ -83,6 +83,17 @@ For more information on getting started, you can refer to [our documentation](ht
 
 [Here's a complete nextjs example](https://github.com/upstash/ratelimit/tree/main/examples/nextjs)
 
+## Analytics retention
+
+Each hourly analytics sorted set expires 90 days after the hour ends. The SDK records the event first, then sends one PEXPIREAT command per event. This restores the same absolute deadline if a bucket was evicted and recreated. If a process exits between commands, the bucket may need cleanup. If Redis reports a missing key or the expiry fails, the next event retries. Custom clients without `pexpireat` still record events but must manage retention separately. Await `pending` or pass it to `waitUntil` in edge runtimes.
+
+### Preview legacy buckets before cleanup
+
+1. Start with a read only scan. For the default prefix, run `SCAN 0 MATCH @upstash/ratelimit:events:* COUNT 100`. Continue with each returned cursor until it reaches zero. Escape any Redis glob characters in a custom prefix. Limit pages per run and save the cursor.
+2. Deduplicate keys. Require the exact configured prefix followed by `:events:` and only decimal digits. The suffix must be a safe integer in milliseconds divisible by 3,600,000. Require `TYPE` of `zset` and `PTTL` of `-1`. Skip all other keys, including limiter counters.
+3. Preview each exact key and its deadline, calculated as the suffix plus 3,600,000 plus 7,776,000,000 milliseconds. Flag deadlines in the past for immediate deletion. Review the list and counts before applying anything.
+4. After approval, process small batches. For each approved key, use `WATCH`, repeat the checks, then queue `PEXPIREAT <key> <deadline-ms>` inside `MULTI` and run `EXEC`. Use a dedicated connection. Unwatch skipped keys and review any transaction conflicts again. A past deadline deletes the key immediately. Verify remaining TTLs with `PTTL`.
+
 ## Documentation
 
 See [the documentation](https://upstash.com/docs/redis/sdks/ratelimit-ts/overview) for more information details about this package.

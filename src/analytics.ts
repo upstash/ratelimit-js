@@ -2,6 +2,9 @@ import type { Aggregate } from "@upstash/core-analytics";
 import { Analytics as CoreAnalytics } from "@upstash/core-analytics";
 import type { Redis } from "./types";
 
+const hour = 3_600_000;
+const retention = 90 * 24 * hour;
+
 export type Geo = {
   country?: string;
   city?: string;
@@ -36,13 +39,18 @@ export class Analytics {
   private readonly analytics: CoreAnalytics;
   private readonly table = "events";
 
+  private readonly redis: Redis;
+  private readonly prefix: string;
+
   constructor(config: AnalyticsConfig) {
+    this.redis = config.redis;
+    this.prefix = config.prefix ?? "@upstash/ratelimit";
     this.analytics = new CoreAnalytics({
       // @ts-expect-error we need to fix the types in core-analytics, it should only require the methods it needs, not the whole sdk
       redis: config.redis,
-      window: "1h",
-      prefix: config.prefix ?? "@upstash/ratelimit",
-      retention: "90d",
+      window: hour,
+      prefix: this.prefix,
+      retention,
     });
   }
 
@@ -65,7 +73,20 @@ export class Analytics {
   }
 
   public async record(event: Event): Promise<void> {
+    const bucket = this.analytics.getBucket(event.time);
+    const expiresAt = bucket + hour + retention;
+    if (!Number.isSafeInteger(event.time) || !Number.isSafeInteger(expiresAt)) {
+      throw new RangeError("Invalid analytics event timestamp");
+    }
+    if (expiresAt <= Date.now()) return;
+
     await this.analytics.ingest(this.table, event);
+    if (typeof this.redis.pexpireat !== "function") return;
+
+    const key = `${this.prefix}:${this.table}:${bucket}`;
+    // A key can be evicted or deleted and recreated within the same hour.
+    // An absolute deadline is idempotent and never extends the original window.
+    await this.redis.pexpireat(key, expiresAt);
   }
 
   public async series<TFilter extends keyof Omit<Event, "time">>(
