@@ -85,7 +85,7 @@ For more information on getting started, you can refer to [our documentation](ht
 
 ## Analytics retention
 
-Each hourly analytics sorted set expires 90 days after the hour ends. The SDK records the event first, then sets the expiry once per Redis client and bucket in each process. If Redis reports a missing key or the expiry fails, the next event retries. Custom clients without `pexpireat` still record events but must manage retention separately. Await `pending` or pass it to `waitUntil` in edge runtimes.
+Each hourly analytics sorted set expires 90 days after the hour ends. The SDK records the event first, then sends one PEXPIREAT command per event. This restores the same absolute deadline if a bucket was evicted and recreated. If a process exits between commands, the bucket may need cleanup. If Redis reports a missing key or the expiry fails, the next event retries. Custom clients without `pexpireat` still record events but must manage retention separately. Await `pending` or pass it to `waitUntil` in edge runtimes.
 
 ### Preview legacy buckets before cleanup
 

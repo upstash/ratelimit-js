@@ -6,7 +6,7 @@ const hour = 3_600_000;
 const start = Math.floor(Date.now() / hour) * hour;
 const event = { identifier: "id", success: true, time: start + 1, country: "US" };
 
-test("keep dashboard keys and members, expiring once per client, prefix and hour", async () => {
+test("keep dashboard keys and members, reapplying the absolute deadline on each write", async () => {
   const zincrby = mock(async () => 1);
   const pexpireat = mock(async () => 1);
   const redis = { zincrby, pexpireat } as unknown as Redis;
@@ -24,7 +24,9 @@ test("keep dashboard keys and members, expiring once per client, prefix and hour
   expect(zincrby.mock.calls[0]).toEqual([key, 1, '{"identifier":"id","success":true,"country":"US"}']);
   expect(pexpireat.mock.calls).toEqual([
     [key, expiry],
+    [key, expiry],
     [`@upstash/ratelimit:events:${start + hour}`, expiry + hour],
+    [key, expiry],
     [`custom:events:${start}`, expiry],
     [key, expiry],
   ]);
@@ -39,7 +41,7 @@ test("retry an unconfirmed expiry without repeating ingestion", async () => {
   await analytics.record(event);
   await analytics.record(event);
   expect(zincrby).toHaveBeenCalledTimes(4);
-  expect(pexpireat).toHaveBeenCalledTimes(3);
+  expect(pexpireat).toHaveBeenCalledTimes(4);
 });
 
 test("clients without pexpireat still ingest events", async () => {
@@ -83,4 +85,22 @@ test("invalid timestamps never create buckets", async () => {
     await expect(analytics.record({ ...event, time })).rejects.toThrow(RangeError);
   }
   expect(zincrby).not.toHaveBeenCalled();
+});
+
+
+test("a recreated bucket receives its original deadline on the same client", async () => {
+  let deadline: number | undefined;
+  const redis = {
+    zincrby: async () => 1,
+    pexpireat: async (_key: string, timestamp: number) => {
+      deadline = timestamp;
+      return 1;
+    },
+  } as unknown as Redis;
+  const analytics = new Analytics({ redis });
+  await analytics.record(event);
+  expect(deadline).toBe(start + hour + 90 * 24 * hour);
+  deadline = undefined; // Simulate deletion or eviction of the original bucket.
+  await analytics.record(event);
+  expect(deadline).toBe(start + hour + 90 * 24 * hour);
 });

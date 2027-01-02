@@ -5,14 +5,6 @@ import type { Redis } from "./types";
 const hour = 3_600_000;
 const retention = 90 * 24 * hour;
 
-type ExpiryCache = {
-  checkedAt: number;
-  buckets: Map<string, { expiresAt: number; pending?: Promise<void> }>;
-};
-
-// Share in-flight and confirmed expiries across limiters using the same client.
-const expiries = new WeakMap<Redis, ExpiryCache>();
-
 export type Geo = {
   country?: string;
   city?: string;
@@ -92,41 +84,9 @@ export class Analytics {
     if (typeof this.redis.pexpireat !== "function") return;
 
     const key = `${this.prefix}:${this.table}:${bucket}`;
-    const now = Date.now();
-    // A delayed write can recreate a bucket after its confirmed expiry.
-    if (expiresAt <= now) {
-      await this.redis.pexpireat(key, expiresAt);
-      return;
-    }
-
-    let cache = expiries.get(this.redis);
-    if (!cache) {
-      cache = { checkedAt: now, buckets: new Map() };
-      expiries.set(this.redis, cache);
-    } else if (now - cache.checkedAt >= hour) {
-      for (const [key, entry] of cache.buckets) {
-        if (entry.expiresAt <= now) cache.buckets.delete(key);
-      }
-      cache.checkedAt = now;
-    }
-
-    const { buckets } = cache;
-    const existing = buckets.get(key);
-    if (existing) return existing.pending;
-
-    // Redis can return 0 if the write isn't visible yet. Retry on the next event.
-    const pending = this.redis.pexpireat(key, expiresAt).then(
-      (result) => {
-        if (result === 1) buckets.set(key, { expiresAt });
-        else buckets.delete(key);
-      },
-      (error) => {
-        buckets.delete(key);
-        throw error;
-      },
-    );
-    buckets.set(key, { expiresAt, pending });
-    return pending;
+    // A key can be evicted or deleted and recreated within the same hour.
+    // An absolute deadline is idempotent and never extends the original window.
+    await this.redis.pexpireat(key, expiresAt);
   }
 
   public async series<TFilter extends keyof Omit<Event, "time">>(
