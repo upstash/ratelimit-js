@@ -574,15 +574,17 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
         if (!ctx.cache) {
           throw new Error("This algorithm requires a cache");
         }
-        
+
         if (ctx.dynamicLimits) {
           console.warn(
             "Warning: Dynamic limits are not yet supported for cachedFixedWindow algorithm. " +
             "The dynamicLimits option will be ignored."
           );
         }
-        
-        const bucket = Math.floor(Date.now() / windowDuration);
+
+        const now = Date.now();
+        ctx.cache.evictExpired?.(now);
+        const bucket = Math.floor(now / windowDuration);
         const key = [identifier, bucket].join(":");
         const reset = (bucket + 1) * windowDuration;
         const incrementBy = rate ?? 1;
@@ -617,7 +619,11 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           [key],
           [windowDuration, incrementBy]
         ) as number;
-        ctx.cache.set(key, usedTokensAfterUpdate);
+        if (ctx.cache.setUntil) {
+          ctx.cache.setUntil(key, usedTokensAfterUpdate, reset);
+        } else if (Date.now() < reset) {
+          ctx.cache.set(key, usedTokensAfterUpdate);
+        }
         const remaining = tokens - usedTokensAfterUpdate;
 
         return {
@@ -633,7 +639,9 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           throw new Error("This algorithm requires a cache");
         }
 
-        const bucket = Math.floor(Date.now() / windowDuration);
+        const now = Date.now();
+        ctx.cache.evictExpired?.(now);
+        const bucket = Math.floor(now / windowDuration);
         const key = [identifier, bucket].join(":");
 
         const hit = typeof ctx.cache.get(key) === "number";
@@ -664,7 +672,9 @@ export class RegionRatelimit extends Ratelimit<RegionContext> {
           throw new Error("This algorithm requires a cache");
         }
 
-        const bucket = Math.floor(Date.now() / windowDuration);
+        const now = Date.now();
+        ctx.cache.evictExpired?.(now);
+        const bucket = Math.floor(now / windowDuration);
         const key = [identifier, bucket].join(":");
         ctx.cache.pop(key)
 
